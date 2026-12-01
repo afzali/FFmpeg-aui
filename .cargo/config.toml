@@ -1,0 +1,4 @@
+# Pick dependency versions that build with the installed Rust toolchain
+# (newer Slint releases require a newer rustc).
+[resolver]
+incompatible-rust-versions = "fallback"

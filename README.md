@@ -1,0 +1,157 @@
+<div align="center">
+
+# ffmpeg-aui
+
+**Drop a file. Say what you want. Get the tool for it.**
+
+A fast, native desktop app that turns plain requests into ready-to-run FFmpeg tools,<br>
+most of the time without AI and without an internet connection.
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-8B7CFF)](LICENSE)
+[![Rust](https://img.shields.io/badge/Rust-1.80%2B-B7410E)](https://www.rust-lang.org)
+[![Made with Slint](https://img.shields.io/badge/Made%20with-Slint-2379F4)](https://slint.dev)
+[![Powered by FFmpeg](https://img.shields.io/badge/powered%20by-FFmpeg-007808)](https://ffmpeg.org)
+
+**English** · [فارسی](README.fa.md)
+
+<img src="docs/images/live-edit.png" alt="A Cut + Compress tool open at full height. The end time was just changed by a typed request and is highlighted." width="880">
+
+</div>
+
+## Why
+
+FFmpeg can do almost anything with audio and video, but you have to know the right command.
+GUI front-ends fix that with big windows full of settings. ffmpeg-aui takes a different path:
+
+1. **Drop a file.** The app reads it and suggests what people usually do with a file like it.
+2. **Say what you want**, or tap a suggestion: *“cut from 0:15 to 1:25 and make it 720p”*.
+3. **A small tool appears, already set up.** Change anything by hand, or keep talking (*“end at 1:30”*, *“smaller”*), and watch the tool change.
+4. **Run it.** One FFmpeg command, a progress bar, and a result card that tells you what you got.
+5. **Save it as a button.** Next time, drop a file and click it.
+
+## Highlights
+
+- **A living canvas.** There are no menus and no sidebar. Small tools show up inside the conversation, and tools with a timeline take the full height. When a request changes a setting, the control is highlighted so you can see what moved.
+- **Works without AI.** A local parser understands everyday requests: cut, compress, convert, extract audio, GIF, frame, rotate, speed, loudness, mute. It shows what it understood while you type.
+- **One job, one FFmpeg command.** Chained steps (for example, cut, then compress) are compiled into a single filter graph, so no temporary files are written.
+- **Helpful errors.** Settings are checked before anything runs. Problems come with a one-click fix, and FFmpeg errors are turned into plain hints.
+- **Same tools for people, scripts and AI agents.** Every tool can also run from the command line or over a JSON protocol.
+- **Your colors.** Dark theme with a choice of accent colors.
+
+<table>
+<tr>
+<td><img src="docs/images/start.png" alt="Start screen: What are we making?"></td>
+<td><img src="docs/images/suggestions.png" alt="A dropped file with suggested jobs"></td>
+<td><img src="docs/images/result.png" alt="Result card with Show in folder and Save as a button"></td>
+</tr>
+<tr>
+<td align="center">Start</td>
+<td align="center">Suggestions for a dropped file</td>
+<td align="center">Result, ready to save as a button</td>
+</tr>
+</table>
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| Cut | Keep a time range. Fast mode copies the streams without quality loss; frame-accurate mode re-encodes. |
+| Compress | Make a video smaller: quality preset, resolution, H.264 or H.265. |
+| Extract audio | Save the sound as MP3, AAC, Opus, FLAC or WAV, or copy it without re-encoding. |
+| Convert format | MP4, MKV, MOV, WebM, AVI, TS. Streams are copied whenever the new format allows it. |
+| Save a frame | One moment as a PNG or JPEG. |
+| Make a GIF | A few looping seconds, with an optimized color palette. |
+| Rotate and flip | Fix sideways or mirrored videos. |
+| Change speed | 0.25× to 4×, with natural-sounding audio. |
+| Even out loudness | Streaming, podcast or broadcast loudness targets. |
+| Remove sound | Drop the audio track; the video is copied untouched. |
+| `filter.<name>` | Any one-input, one-output filter of your FFmpeg build, with a form generated from FFmpeg's own help. |
+
+Tools can be chained into one tool. See [`widgets/cut-and-compress.json`](widgets/cut-and-compress.json).
+
+## Getting started
+
+### Requirements
+
+- **FFmpeg** with `ffmpeg` and `ffprobe` on your `PATH`. To use other binaries, set `FFMPEG_AUI_FFMPEG` and `FFMPEG_AUI_FFPROBE`.
+- **Rust** 1.80 or newer to build. If your toolchain is older than the newest Slint needs, [`.cargo/config.toml`](.cargo/config.toml) makes Cargo pick compatible versions.
+
+Tested on Windows 11. macOS and Linux should work, since everything is cross-platform Rust and Slint, but they haven't been tested yet.
+
+### Build and run
+
+```sh
+git clone https://github.com/afzali/FFmpeg-aui.git
+cd FFmpeg-aui
+cargo build --release
+```
+
+```sh
+# Desktop app (you can pass files to open)
+target/release/ffmpeg-aui-gui path/to/video.mp4
+```
+
+## Command line and agents
+
+The same tools run headless:
+
+```sh
+ffmpeg-aui widgets                                   # list tools
+ffmpeg-aui inspect talk.mp4                          # what's inside a file
+ffmpeg-aui run media.video.cutter -s input=talk.mp4 -s start=0:15 -s end=1:25
+ffmpeg-aui run user.cut_and_compress -s input=talk.mp4 -s cut.end=40 --plan   # show the FFmpeg command only
+ffmpeg-aui run filter.eq -s input=talk.mp4 -s saturation=1.4
+ffmpeg-aui filters --search denoise                  # FFmpeg filters in your build
+```
+
+For AI agents and other programs:
+
+```sh
+ffmpeg-aui tools media.video.cutter     # tool definitions with JSON Schema
+ffmpeg-aui serve media.video.cutter     # JSON-lines protocol on stdin/stdout
+```
+
+```json
+{"id":1,"action":"set_many","origin":"ai","args":{"input":"talk.mp4","start":"0:15","end":85}}
+{"id":2,"action":"validate"}
+{"id":3,"action":"execute"}
+```
+
+When something is wrong, `validate` returns issues. Each issue can carry a ready-to-send fix command.
+
+## How it works
+
+```
+crates/aui-core      widget contract (params, actions, views), command bus, media graph IR
+crates/aui-ffmpeg    the only crate that knows FFmpeg: discovery, probe, graph → command, run, error hints
+crates/aui-widgets   tools, local intent parser, suggestions, recipes, composites, sessions
+apps/gui             the desktop app (Slint + Material Components)
+apps/cli             the command line and the JSON protocol
+```
+
+- **Widgets are data.** Each tool has a manifest: parameters, actions and simple or advanced layouts. The desktop app draws any manifest, including generated and chained ones, without custom UI code.
+- **One command bus.** Clicks, typed requests, scripts and agents all send the same commands. Every change is validated and can be undone.
+- **A media graph, not command strings.** Tools add filters and streams to a graph, and the FFmpeg layer compiles it. FFmpeg's own rules are checked before running, for example "a filtered stream can't be stream-copied".
+
+## Roadmap
+
+- Voice dictation, on-device
+- An optional AI layer for requests the local parser can't map
+- Playback and scrubbing in the preview
+- Joining several files into one
+- More tools: subtitles, crop editor, watermark, screen capture
+- UI translations, starting with Persian
+- Installers for Windows, macOS and Linux
+
+Ideas and pull requests are welcome.
+
+## License
+
+ffmpeg-aui is released under the [MIT License](LICENSE).
+
+### Third-party software
+
+- **FFmpeg.** ffmpeg-aui does not include or link FFmpeg. It runs the `ffmpeg` and `ffprobe` programs installed on your system. FFmpeg is licensed under the LGPL or GPL, depending on how it was built. If you ship FFmpeg binaries together with ffmpeg-aui, follow [FFmpeg's license terms](https://ffmpeg.org/legal.html) for them.
+- **Slint.** The UI is built with [Slint](https://slint.dev), which is available under the GPLv3, a royalty-free license for desktop, mobile and web applications, or a commercial license; see [Slint's licensing](https://github.com/slint-ui/slint#license). The royalty-free license asks for attribution, which the “Made with Slint” badge above provides. Keep it if you distribute builds.
+- **Slint Material Components** 1.1.0 (MIT) is included in [`vendor/material-1.1.0`](vendor/material-1.1.0) together with its license.
+- Rust crates are used under their own licenses, mostly MIT or Apache-2.0.

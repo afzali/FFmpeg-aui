@@ -1,0 +1,14 @@
+[package]
+name = "aui-widgets"
+description = "ffmpeg-aui widget library, registry and session (command bus + execution)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aui-core.workspace = true
+aui-ffmpeg.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,13 @@
+{
+  "id": "user.cut_and_compress",
+  "name": "Cut & Compress",
+  "description": "Keep a part of a video and make it small enough to share. Both steps run as one FFmpeg command.",
+  "steps": [
+    { "prefix": "cut", "widget": "media.video.cutter", "label": "Cut" },
+    { "prefix": "compress", "widget": "media.video.compressor", "label": "Compress" }
+  ],
+  "presets": {
+    "compress.quality": "small",
+    "compress.resolution": "720"
+  }
+}

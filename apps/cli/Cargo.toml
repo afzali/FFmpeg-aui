@@ -1,0 +1,19 @@
+[package]
+name = "ffmpeg-aui-cli"
+description = "ffmpeg-aui command line: run widgets headless, for people, scripts and AI agents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "ffmpeg-aui"
+path = "src/main.rs"
+
+[dependencies]
+aui-core.workspace = true
+aui-ffmpeg.workspace = true
+aui-widgets.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }

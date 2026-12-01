@@ -1,0 +1,12 @@
+[package]
+name = "aui-core"
+description = "ffmpeg-aui core: widget contract, command bus and media graph IR"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
