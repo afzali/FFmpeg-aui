@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "apps/*"]
+exclude = ["vendor/tinyasr"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +18,10 @@ anyhow = "1"
 aui-core = { path = "crates/aui-core" }
 aui-ffmpeg = { path = "crates/aui-ffmpeg" }
 aui-widgets = { path = "crates/aui-widgets" }
+
+# Speech recognition is unusably slow without optimizations, even in debug builds.
+[profile.dev.package.tinyasr]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

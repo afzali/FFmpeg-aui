@@ -65,6 +65,14 @@ enum Cmd {
     },
     /// JSON-lines protocol on stdin/stdout for agents and other programs
     Serve { widget: String },
+    /// Download FFmpeg into ffmpeg-aui's folder (newest stable unless a version is given)
+    Setup {
+        /// 9.1, 8.1, … or master
+        version: Option<String>,
+        /// Only list the versions available for this computer
+        #[arg(long)]
+        list: bool,
+    },
 }
 
 fn main() {
@@ -127,7 +135,37 @@ fn real_main() -> Result<()> {
         Cmd::Run { widget, set, plan, json } => run(&registry, need_ffmpeg()?, &widget, &set, plan, json)?,
         Cmd::Script { file } => script(&registry, need_ffmpeg()?, &file)?,
         Cmd::Serve { widget } => serve(&registry, need_ffmpeg()?, &widget)?,
+        Cmd::Setup { version, list } => setup(version.as_deref(), list)?,
     }
+    Ok(())
+}
+
+fn setup(version: Option<&str>, list: bool) -> Result<()> {
+    use aui_ffmpeg::install;
+    let releases = install::available()?;
+    if list {
+        for r in &releases {
+            println!("{:<8} {:<18} {}", r.version, r.label(), human_size(r.size));
+        }
+        return Ok(());
+    }
+    let release = match version {
+        Some(v) => releases
+            .iter()
+            .find(|r| r.version == v)
+            .with_context(|| format!("no FFmpeg {v} build for this computer; run `ffmpeg-aui setup --list`"))?,
+        None => releases.iter().find(|r| r.stable).unwrap_or(&releases[0]),
+    };
+    eprintln!("Downloading {} ({}) from {}", release.label(), human_size(release.size), install::SOURCE);
+    let ff = install::install(release, &mut |done, total| {
+        let frac = if total > 0 { done as f64 / total as f64 } else { 0.0 };
+        let filled = (frac * 30.0).round() as usize;
+        eprint!("\r  [{}{}] {:>5.1}%  {} / {}   ", "#".repeat(filled), "-".repeat(30 - filled.min(30)), frac * 100.0, human_size(done), human_size(total));
+        let _ = std::io::stderr().flush();
+    })?;
+    eprintln!();
+    println!("Ready: {}", ff.version()?);
+    println!("Installed in {}", ff.ffmpeg.parent().map(|p| p.display().to_string()).unwrap_or_default());
     Ok(())
 }
 

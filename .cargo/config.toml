@@ -2,3 +2,8 @@
 # (newer Slint releases require a newer rustc).
 [resolver]
 incompatible-rust-versions = "fallback"
+
+# Fetch git dependencies (tinyasr) with the system git; cargo's built-in client
+# fails on some Windows TLS setups.
+[net]
+git-fetch-with-cli = true

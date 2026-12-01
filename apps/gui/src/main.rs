@@ -9,6 +9,8 @@
 mod app;
 mod rows;
 mod theme;
+#[cfg(feature = "voice")]
+mod voice;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -24,10 +26,12 @@ use app::{with_app, App};
 slint::include_modules!();
 
 fn main() -> Result<()> {
-    let ffmpeg = Ffmpeg::locate()?;
+    // Missing FFmpeg is fine: the app offers to download it.
+    let ffmpeg = Ffmpeg::locate().ok();
     let ui = AppWindow::new()?;
     let app = Rc::new(RefCell::new(App::new(&ui, ffmpeg)));
-    app::install(app);
+    app::set_app(app);
+    with_app(|a| a.check_ffmpeg());
 
     ui.on_submit(|t| with_app(|a| a.submit(&t)));
     ui.on_typing(|t| with_app(|a| a.typing(&t)));

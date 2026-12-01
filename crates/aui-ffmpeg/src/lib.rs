@@ -3,6 +3,7 @@
 mod compile;
 mod discover;
 mod errors;
+pub mod install;
 mod probe;
 mod run;
 
@@ -17,9 +18,11 @@ pub use run::{Progress, RunReport};
 
 #[derive(Debug, thiserror::Error)]
 pub enum FfmpegError {
-    #[error("{0} was not found. Install FFmpeg and add it to PATH, or set FFMPEG_AUI_FFMPEG / FFMPEG_AUI_FFPROBE")]
+    #[error("{0} was not found. Run `ffmpeg-aui setup` to download it, install FFmpeg on PATH, or set FFMPEG_AUI_FFMPEG / FFMPEG_AUI_FFPROBE")]
     NotFound(&'static str),
-    #[error("could not start FFmpeg: {0}")]
+    #[error("{0}")]
+    Download(String),
+    #[error("system error: {0}")]
     Io(#[from] std::io::Error),
     #[error("could not read media: {0}")]
     Probe(String),
@@ -47,8 +50,14 @@ pub struct Ffmpeg {
 }
 
 impl Ffmpeg {
-    /// Finds `ffmpeg` and `ffprobe` from environment overrides or PATH.
+    /// Finds `ffmpeg` and `ffprobe`: environment overrides, then a build installed by
+    /// ffmpeg-aui (`ffmpeg-aui setup`), then PATH.
     pub fn locate() -> Result<Self, FfmpegError> {
+        if env_path("FFMPEG_AUI_FFMPEG").is_none() {
+            if let Some(managed) = install::managed() {
+                return Ok(managed);
+            }
+        }
         let ffmpeg = env_path("FFMPEG_AUI_FFMPEG").or_else(|| which("ffmpeg")).ok_or(FfmpegError::NotFound("ffmpeg"))?;
         let ffprobe = env_path("FFMPEG_AUI_FFPROBE")
             .or_else(|| ffmpeg.parent().map(|d| d.join(exe("ffprobe"))).filter(|p| p.is_file()))
@@ -137,7 +146,7 @@ impl Ffmpeg {
     }
 }
 
-fn exe(name: &str) -> String {
+pub(crate) fn exe(name: &str) -> String {
     if cfg!(windows) {
         format!("{name}.exe")
     } else {

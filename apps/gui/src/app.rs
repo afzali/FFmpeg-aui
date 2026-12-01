@@ -12,7 +12,7 @@ use std::time::Duration;
 use aui_core::graph::StreamKind;
 use aui_core::media::MediaInfo;
 use aui_core::runtime::{Command, Origin, Severity};
-use aui_ffmpeg::{Ffmpeg, FfmpegError, Progress};
+use aui_ffmpeg::{install, Ffmpeg, FfmpegError, Progress};
 use aui_widgets::intent::short_time;
 use aui_widgets::recipes::settings_only;
 use aui_widgets::{parse_intent, suggest, summarize, Job, Plan, RecipeBook, Registry, Session, Suggestion, ToolRef};
@@ -27,7 +27,7 @@ thread_local! {
     static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) };
 }
 
-pub fn install(app: Rc<RefCell<App>>) {
+pub fn set_app(app: Rc<RefCell<App>>) {
     APP.with(|a| *a.borrow_mut() = Some(app));
 }
 
@@ -106,7 +106,17 @@ impl RowStore {
 
 pub struct App {
     ui: slint::Weak<AppWindow>,
-    ffmpeg: Ffmpeg,
+    /// None until FFmpeg is found or downloaded.
+    ffmpeg: Option<Ffmpeg>,
+    releases: Vec<install::Release>,
+    installing: Option<usize>,
+    waiting_files: Vec<PathBuf>,
+    #[cfg(feature = "voice")]
+    voice_models: Option<Arc<tinyasr::Models>>,
+    #[cfg(feature = "voice")]
+    recorder: Option<crate::voice::Recorder>,
+    #[cfg(feature = "voice")]
+    voice_download: Option<usize>,
     registry: Registry,
     recipes: RecipeBook,
     files: Vec<MediaInfo>,
@@ -204,7 +214,7 @@ fn prefs_path() -> Option<PathBuf> {
 }
 
 impl App {
-    pub fn new(ui: &AppWindow, ffmpeg: Ffmpeg) -> Self {
+    pub fn new(ui: &AppWindow, ffmpeg: Option<Ffmpeg>) -> Self {
         let recipes = RecipeBook::load(Registry::config_dir().map(|d| d.join("recipes.json")));
         let accent = prefs_path()
             .and_then(|p| std::fs::read_to_string(p).ok())
@@ -213,8 +223,17 @@ impl App {
             .unwrap_or(0) as usize;
         let app = Self {
             ui: ui.as_weak(),
-            registry: Registry::new(Some(ffmpeg.clone())),
+            registry: Registry::new(ffmpeg.clone()),
             ffmpeg,
+            releases: Vec::new(),
+            installing: None,
+            waiting_files: Vec::new(),
+            #[cfg(feature = "voice")]
+            voice_models: None,
+            #[cfg(feature = "voice")]
+            recorder: None,
+            #[cfg(feature = "voice")]
+            voice_download: None,
             recipes,
             files: Vec::new(),
             messages: Rc::new(VecModel::default()),
@@ -305,10 +324,15 @@ impl App {
     // ------------------------------------------------------------ files
 
     pub fn add_files(&mut self, paths: Vec<PathBuf>) {
+        let Some(ff) = self.ffmpeg.clone() else {
+            self.waiting_files.extend(paths);
+            self.say("I need FFmpeg to open files. Download it first; it's one click and I'll open your files right after.", self.ffmpeg_chips());
+            return;
+        };
         let mut added = Vec::new();
         for p in paths {
             let path = p.display().to_string();
-            match self.ffmpeg.probe(&path) {
+            match ff.probe(&path) {
                 Ok(info) => {
                     let (meta, _) = describe(&info);
                     let thumb = self.thumbnail(&info);
@@ -367,7 +391,7 @@ impl App {
         self.thumbs += 1;
         let out = dir.join(format!("thumb-{}-{}.png", std::process::id(), self.thumbs));
         let t = m.duration.map(|d| (d * 0.1).min(5.0)).unwrap_or(0.0);
-        self.ffmpeg.extract_frame(&m.path, t, 320, &out).ok()?;
+        self.ffmpeg.as_ref()?.extract_frame(&m.path, t, 320, &out).ok()?;
         Image::load_from_path(&out).ok()
     }
 
@@ -384,7 +408,11 @@ impl App {
             Ok(l) => l,
             Err(e) => return self.say(&format!("I couldn't open that tool: {e}"), vec![]),
         };
-        let mut session = Session::new(logic, self.ffmpeg.clone());
+        let Some(ff) = self.ffmpeg.clone() else {
+            self.pending = Some(plan);
+            return self.say("I need FFmpeg for that. Download it first; it's one click.", self.ffmpeg_chips());
+        };
+        let mut session = Session::new(logic, ff);
         let mut cmd = Command::new("set_many").from(Origin::Ai);
         cmd.args = plan.values.clone();
         if let Some(f) = self.files.first() {
@@ -710,7 +738,20 @@ impl App {
     }
 
     pub fn chip(&mut self, id: &str) {
-        if let Some(i) = id.strip_prefix("s:").and_then(|i| i.parse::<usize>().ok()) {
+        if id == "vm:dl" {
+            #[cfg(feature = "voice")]
+            self.download_voice();
+        } else if id == "ff:list" {
+            let chips: Vec<Chip> = self
+                .releases
+                .iter()
+                .map(|r| chip(format!("ff:{}", r.version), format!("{} · {}", r.label(), human_size(r.size)), "upload"))
+                .collect();
+            self.say("Which version? The newest stable one suits almost everyone.", chips);
+        } else if let Some(version) = id.strip_prefix("ff:") {
+            let version = version.to_string();
+            self.install_ffmpeg(&version);
+        } else if let Some(i) = id.strip_prefix("s:").and_then(|i| i.parse::<usize>().ok()) {
             if let Some(s) = self.suggestions.get(i).cloned() {
                 self.user(&s.title);
                 self.open_plan(s.plan);
@@ -744,8 +785,217 @@ impl App {
         }
     }
 
+    // ------------------------------------------------------------ FFmpeg setup
+
+    /// Called at start: if FFmpeg is missing, find what can be downloaded and offer it.
+    pub fn check_ffmpeg(&mut self) {
+        if self.ffmpeg.is_some() {
+            return;
+        }
+        let weak = self.ui.clone();
+        std::thread::spawn(move || {
+            let result = install::available();
+            let _ = weak.upgrade_in_event_loop(move |_| with_app(|app| app.offer_ffmpeg(result)));
+        });
+    }
+
+    fn offer_ffmpeg(&mut self, result: Result<Vec<install::Release>, FfmpegError>) {
+        match result {
+            Ok(releases) => {
+                self.releases = releases;
+                let best = self.releases.iter().find(|r| r.stable).cloned();
+                let text = match best {
+                    Some(r) => format!(
+                        "One thing first: FFmpeg isn't installed. I can get {} for you ({}, from {}). It's a one-time step.",
+                        r.label(),
+                        human_size(r.size),
+                        install::SOURCE
+                    ),
+                    None => "FFmpeg isn't installed. Pick a version to download.".into(),
+                };
+                self.say(&text, self.ffmpeg_chips());
+            }
+            Err(e) => self.say(&format!("FFmpeg isn't installed, and I couldn't download it automatically: {e}"), vec![]),
+        }
+    }
+
+    fn ffmpeg_chips(&self) -> Vec<Chip> {
+        let mut chips: Vec<Chip> = Vec::new();
+        if let Some(r) = self.releases.iter().find(|r| r.stable) {
+            chips.push(chip(format!("ff:{}", r.version), format!("Download {}", r.label()), "upload"));
+        }
+        if self.releases.len() > 1 {
+            chips.push(chip("ff:list", "Other versions", "clock"));
+        }
+        chips
+    }
+
+    fn install_ffmpeg(&mut self, version: &str) {
+        if self.installing.is_some() || self.ffmpeg.is_some() {
+            return;
+        }
+        let Some(release) = self.releases.iter().find(|r| r.version == version).cloned() else { return };
+        self.push(Msg { kind: "app".into(), text: format!("Downloading {}…", release.label()).into(), ..Default::default() });
+        self.installing = Some(self.messages.row_count() - 1);
+        let weak = self.ui.clone();
+        std::thread::spawn(move || {
+            let progress_ui = weak.clone();
+            let label = release.label();
+            let mut last_pct = u64::MAX;
+            let result = install::install(&release, &mut |done, total| {
+                let pct = if total > 0 { done * 100 / total } else { 0 };
+                if pct != last_pct {
+                    last_pct = pct;
+                    let text = format!("Downloading {label}… {pct}%  ({} of {})", human_size(done), human_size(total));
+                    let _ = progress_ui.upgrade_in_event_loop(move |_| with_app(|app| app.install_progress(&text)));
+                }
+            });
+            let label = release.label();
+            let _ = weak.upgrade_in_event_loop(move |_| with_app(|app| app.ffmpeg_installed(&label, result)));
+        });
+    }
+
+    fn install_progress(&mut self, text: &str) {
+        if let Some(i) = self.installing {
+            if let Some(mut m) = self.messages.row_data(i) {
+                m.text = text.into();
+                self.messages.set_row_data(i, m);
+            }
+        }
+    }
+
+    fn ffmpeg_installed(&mut self, label: &str, result: Result<Ffmpeg, FfmpegError>) {
+        match result {
+            Ok(ff) => {
+                self.install_progress(&format!("{label} is ready. You won't need to do this again."));
+                self.installing = None;
+                self.registry = Registry::new(Some(ff.clone()));
+                self.ffmpeg = Some(ff);
+                let waiting: Vec<PathBuf> = self.waiting_files.drain(..).collect();
+                if !waiting.is_empty() {
+                    self.add_files(waiting);
+                }
+            }
+            Err(e) => {
+                self.install_progress(&format!("The download didn't finish: {e}"));
+                self.installing = None;
+                self.say("Want to try again?", self.ffmpeg_chips());
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ voice
+
     pub fn mic(&mut self) {
-        self.note("Voice dictation is coming soon. For now, type what you want.");
+        #[cfg(feature = "voice")]
+        self.mic_voice();
+        #[cfg(not(feature = "voice"))]
+        self.note("This build has no voice dictation. Type what you want instead.");
+    }
+
+    #[cfg(feature = "voice")]
+    fn mic_voice(&mut self) {
+        use crate::voice;
+        if let Some(mut r) = self.recorder.take() {
+            r.stop();
+            if let Some(ui) = self.ui() {
+                ui.set_understood("Finishing…".into());
+            }
+            return;
+        }
+        if self.voice_download.is_some() {
+            return;
+        }
+        if !voice::models_ready() {
+            let text = format!(
+                "Dictation runs entirely on your computer. It needs a one-time {} MB speech model from {}.",
+                voice::DOWNLOAD_MB,
+                voice::MODEL_SOURCE
+            );
+            return self.say(&text, vec![chip("vm:dl", "Download voice model", "upload")]);
+        }
+        if self.voice_models.is_none() {
+            match voice::load_models() {
+                Ok(m) => self.voice_models = Some(m),
+                Err(e) => return self.say(&format!("The voice model couldn't be loaded: {e}"), vec![]),
+            }
+        }
+        let Some(ui) = self.ui() else { return };
+        let models = self.voice_models.clone().expect("loaded above");
+        let prefix = ui.get_composer_text().to_string();
+        ui.set_recording(true);
+        ui.set_understood("Listening… press the mic again when you're done".into());
+        let weak = self.ui.clone();
+        self.recorder = Some(voice::start(models, move |text, done| {
+            let prefix = prefix.clone();
+            let _ = weak.upgrade_in_event_loop(move |ui| match text {
+                Ok(t) => {
+                    let full = if prefix.trim().is_empty() { t } else { format!("{} {}", prefix.trim_end(), t) };
+                    ui.set_composer_text(full.clone().into());
+                    if done {
+                        ui.set_recording(false);
+                        with_app(|a| {
+                            a.recorder = None;
+                            a.typing(&full);
+                        });
+                    }
+                }
+                Err(e) => {
+                    ui.set_recording(false);
+                    ui.set_understood(SharedString::default());
+                    with_app(|a| {
+                        a.recorder = None;
+                        a.note(&e);
+                    });
+                }
+            });
+        }));
+    }
+
+    #[cfg(feature = "voice")]
+    fn download_voice(&mut self) {
+        if self.voice_download.is_some() {
+            return;
+        }
+        self.push(Msg { kind: "app".into(), text: "Downloading the voice model…".into(), ..Default::default() });
+        self.voice_download = Some(self.messages.row_count() - 1);
+        let weak = self.ui.clone();
+        std::thread::spawn(move || {
+            let progress_ui = weak.clone();
+            let mut last = u64::MAX;
+            let result = crate::voice::download_models(&mut |done, total| {
+                let mb = done >> 20;
+                if mb != last {
+                    last = mb;
+                    let text = if total > 0 {
+                        format!("Downloading the voice model… {}%", done * 100 / total)
+                    } else {
+                        format!("Downloading the voice model… {mb} MB")
+                    };
+                    let _ = progress_ui.upgrade_in_event_loop(move |_| with_app(|a| a.update_message_voice(&text)));
+                }
+            });
+            let _ = weak.upgrade_in_event_loop(move |_| {
+                with_app(|a| {
+                    let text = match &result {
+                        Ok(()) => "The voice model is ready. Press the mic and speak.".to_string(),
+                        Err(e) => format!("The voice model didn't download: {e}"),
+                    };
+                    a.update_message_voice(&text);
+                    a.voice_download = None;
+                })
+            });
+        });
+    }
+
+    #[cfg(feature = "voice")]
+    fn update_message_voice(&mut self, text: &str) {
+        if let Some(i) = self.voice_download {
+            if let Some(mut m) = self.messages.row_data(i) {
+                m.text = text.into();
+                self.messages.set_row_data(i, m);
+            }
+        }
     }
 
     pub fn pick_accent(&mut self, i: usize) {
@@ -785,7 +1035,7 @@ impl App {
         let mut skipped = Vec::new();
         for f in self.files.iter().skip(1) {
             let logic = a.session.instance().logic().clone();
-            let mut s = Session::new(logic, self.ffmpeg.clone());
+            let mut s = Session::new(logic, a.session.ffmpeg().clone());
             let mut cmd = Command::new("set_many");
             cmd.args = settings.clone();
             cmd.args.insert("input".into(), json!(f.path));

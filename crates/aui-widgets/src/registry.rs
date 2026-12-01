@@ -191,12 +191,5 @@ fn read_spec(path: &Path) -> Result<CompositeSpec, RegistryError> {
 }
 
 fn user_dir() -> Option<PathBuf> {
-    let base = if cfg!(windows) {
-        std::env::var_os("APPDATA").map(PathBuf::from)
-    } else {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-    }?;
-    Some(base.join("ffmpeg-aui").join("widgets"))
+    aui_ffmpeg::install::data_dir().map(|d| d.join("widgets"))
 }

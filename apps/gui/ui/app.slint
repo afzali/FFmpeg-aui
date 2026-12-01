@@ -42,6 +42,7 @@ export global Icons {
     out property <image> up: @image-url("icons/up.svg");
     out property <image> terminal: @image-url("icons/terminal.svg");
     out property <image> refresh: @image-url("icons/refresh.svg");
+    out property <image> stop: @image-url("icons/stop.svg");
 
     public pure function by-name(name: string) -> image {
         return name == "cut" ? root.cut
@@ -61,6 +62,8 @@ export global Icons {
             : name == "check" ? root.check
             : name == "play" ? root.play
             : name == "refresh" ? root.refresh
+            : name == "upload" ? root.upload
+            : name == "mic" ? root.mic
             : root.sparkle;
     }
 }
@@ -814,6 +817,7 @@ export component AppWindow inherits MaterialWindow {
     in-out property <string> composer-text;
     in property <string> understood;
     in property <string> attached;
+    in property <bool> recording;
     in property <string> placeholder: "Drop a file, then say what you want";
 
     callback submit(string);
@@ -963,7 +967,7 @@ export component AppWindow inherits MaterialWindow {
                 border-radius: 20px;
                 background: MaterialPalette.surface-container-high;
                 border-width: input.has-focus ? 1.5px : 1px;
-                border-color: input.has-focus ? MaterialPalette.primary : MaterialPalette.outline-variant;
+                border-color: input.has-focus || root.recording ? MaterialPalette.primary : MaterialPalette.outline-variant;
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 8px;
@@ -1008,7 +1012,11 @@ export component AppWindow inherits MaterialWindow {
                             edited => { root.typing(self.text); }
                         }
                     }
-                    VerticalLayout { alignment: center; IconButton { icon: Icons.mic; tooltip: "Dictate (coming soon)"; clicked => { root.mic(); } } }
+                    VerticalLayout {
+                        alignment: center;
+                        if !root.recording: IconButton { icon: Icons.mic; tooltip: "Dictate"; clicked => { root.mic(); } }
+                        if root.recording: FilledIconButton { icon: Icons.stop; tooltip: "Stop listening"; clicked => { root.mic(); } }
+                    }
                     VerticalLayout {
                         alignment: center;
                         FilledIconButton { icon: Icons.send; tooltip: "Send"; clicked => { root.submit(root.composer-text); } }

@@ -510,6 +510,16 @@ mod tests {
     }
 
     #[test]
+    fn dictated_sentence() {
+        // Exactly what tinyasr produced from synthesized speech.
+        let p = parse_intent("Cut from 15 seconds to 1 minute and compress it to 720p.", None).unwrap();
+        assert_eq!(widgets(&p), vec![VideoCutter::ID, Compressor::ID]);
+        assert_eq!(p.values["cut.start"], json!(15.0));
+        assert_eq!(p.values["cut.end"], json!(60.0));
+        assert_eq!(p.values["compress.resolution"], json!("720"));
+    }
+
+    #[test]
     fn everyday_jobs() {
         let p = parse_intent("make a gif from 0:05 to 0:09", None).unwrap();
         assert_eq!(widgets(&p), vec![GifMaker::ID]);

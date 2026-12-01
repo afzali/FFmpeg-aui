@@ -35,6 +35,8 @@ GUI front-ends fix that with big windows full of settings. ffmpeg-aui takes a di
 - **Works without AI.** A local parser understands everyday requests: cut, compress, convert, extract audio, GIF, frame, rotate, speed, loudness, mute. It shows what it understood while you type.
 - **One job, one FFmpeg command.** Chained steps (for example, cut, then compress) are compiled into a single filter graph, so no temporary files are written.
 - **Helpful errors.** Settings are checked before anything runs. Problems come with a one-click fix, and FFmpeg errors are turned into plain hints.
+- **Talk to it.** Press the mic and speak. Dictation runs entirely on your computer with [tinyasr](https://github.com/dkaraush/tinyasr). The text appears as you speak and is only sent when you press Enter.
+- **Nothing to install first.** If FFmpeg is missing, the app offers to download it in one click. It shows the version and size, verifies the checksum, and resumes interrupted downloads.
 - **Same tools for people, scripts and AI agents.** Every tool can also run from the command line or over a JSON protocol.
 - **Your colors.** Dark theme with a choice of accent colors.
 
@@ -73,8 +75,13 @@ Tools can be chained into one tool. See [`widgets/cut-and-compress.json`](widget
 
 ### Requirements
 
-- **FFmpeg** with `ffmpeg` and `ffprobe` on your `PATH`. To use other binaries, set `FFMPEG_AUI_FFMPEG` and `FFMPEG_AUI_FFPROBE`.
-- **Rust** 1.80 or newer to build. If your toolchain is older than the newest Slint needs, [`.cargo/config.toml`](.cargo/config.toml) makes Cargo pick compatible versions.
+- **Rust** 1.85 or newer to build. If your toolchain is older than the newest Slint needs, [`.cargo/config.toml`](.cargo/config.toml) makes Cargo pick compatible versions.
+- **FFmpeg** is optional. ffmpeg-aui looks for it in this order:
+  1. the `FFMPEG_AUI_FFMPEG` and `FFMPEG_AUI_FFPROBE` environment variables
+  2. a copy it downloaded itself
+  3. your `PATH`
+
+  If none is found, the app offers a one-click download. From the command line, run `ffmpeg-aui setup` (or `setup 8.1`, `setup --list`). Builds come from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) for Windows and Linux. On macOS, use `brew install ffmpeg`.
 
 Tested on Windows 11. macOS and Linux should work, since everything is cross-platform Rust and Slint, but they haven't been tested yet.
 
@@ -90,6 +97,18 @@ cargo build --release
 # Desktop app (you can pass files to open)
 target/release/ffmpeg-aui-gui path/to/video.mp4
 ```
+
+**Voice dictation** is included by default. On first use the app downloads a 33 MB English speech model (plus Silero VAD) from the tinyasr repository. To build without dictation, and without its GPL code:
+
+```sh
+cargo build --release -p ffmpeg-aui-gui --no-default-features
+```
+
+## Privacy
+
+- ffmpeg-aui does **not** use any AI service today. Requests are understood by a local parser, and dictation runs on your computer.
+- Your files never leave your computer. The only network traffic is the one-time downloads you start yourself: FFmpeg from GitHub, and the speech model.
+- A future optional AI layer would be off by default and clearly labeled. It would send only your request and file details (never file contents), and it could only fill in tools for you to review. Nothing runs until you press Run.
 
 ## Command line and agents
 
@@ -135,8 +154,8 @@ apps/cli             the command line and the JSON protocol
 
 ## Roadmap
 
-- Voice dictation, on-device
-- An optional AI layer for requests the local parser can't map
+- Dictation in more languages (tinyasr has Persian, Spanish, French, German, Chinese and more)
+- An optional AI layer for requests the local parser can't map (see [Privacy](#privacy))
 - Playback and scrubbing in the preview
 - Joining several files into one
 - More tools: subtitles, crop editor, watermark, screen capture
@@ -154,4 +173,5 @@ ffmpeg-aui is released under the [MIT License](LICENSE).
 - **FFmpeg.** ffmpeg-aui does not include or link FFmpeg. It runs the `ffmpeg` and `ffprobe` programs installed on your system. FFmpeg is licensed under the LGPL or GPL, depending on how it was built. If you ship FFmpeg binaries together with ffmpeg-aui, follow [FFmpeg's license terms](https://ffmpeg.org/legal.html) for them.
 - **Slint.** The UI is built with [Slint](https://slint.dev), which is available under the GPLv3, a royalty-free license for desktop, mobile and web applications, or a commercial license; see [Slint's licensing](https://github.com/slint-ui/slint#license). The royalty-free license asks for attribution, which the “Made with Slint” badge above provides. Keep it if you distribute builds.
 - **Slint Material Components** 1.1.0 (MIT) is included in [`vendor/material-1.1.0`](vendor/material-1.1.0) together with its license.
+- **tinyasr** (GPL-3.0-or-later, including its models) powers voice dictation. Its sources are in [`vendor/tinyasr`](vendor/tinyasr) and are used only by the optional `voice` feature, which is on by default. The ffmpeg-aui source code stays MIT, but a binary built with `voice` is distributed under the GPLv3 as a whole. Build with `--no-default-features` for a binary without any GPL code.
 - Rust crates are used under their own licenses, mostly MIT or Apache-2.0.

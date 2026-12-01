@@ -19,6 +19,17 @@ serde_json.workspace = true
 anyhow.workspace = true
 slint = { version = "1", features = ["unstable-winit-030"] }
 rfd = "0.15"
+# Voice dictation (optional). tinyasr and its models are GPL-3.0-or-later: builds with
+# this feature are distributed under GPLv3 as a whole. Build with
+# `--no-default-features` for an MIT-only binary without dictation.
+tinyasr = { path = "../../vendor/tinyasr", optional = true }
+cpal = { version = "0.15", optional = true }
+flate2 = { version = "1", optional = true }
+ureq = { version = "2", optional = true }
+
+[features]
+default = ["voice"]
+voice = ["dep:tinyasr", "dep:cpal", "dep:flate2", "dep:ureq"]
 
 [build-dependencies]
 slint-build = "1"
