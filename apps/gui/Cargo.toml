@@ -25,11 +25,17 @@ rfd = "0.15"
 tinyasr = { path = "../../vendor/tinyasr", optional = true }
 cpal = { version = "0.15", optional = true }
 flate2 = { version = "1", optional = true }
-ureq = { version = "2", optional = true }
+ureq = { version = "2", features = ["json"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
 
 [features]
 default = ["voice"]
-voice = ["dep:tinyasr", "dep:cpal", "dep:flate2", "dep:ureq"]
+voice = ["dep:tinyasr", "dep:cpal", "dep:flate2"]
 
 [build-dependencies]
 slint-build = "1"

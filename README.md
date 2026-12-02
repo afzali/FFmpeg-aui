@@ -104,11 +104,24 @@ target/release/ffmpeg-aui-gui path/to/video.mp4
 cargo build --release -p ffmpeg-aui-gui --no-default-features
 ```
 
+## Understanding requests: patterns or AI
+
+Click the status pill at the top right to choose how requests are understood:
+
+| Mode | What it is |
+|---|---|
+| **Off** (default) | Built-in patterns, no AI. While you type you see phrases that work, and inside a tool you get examples for that tool. Every tool is also one click away in the **+** menu. |
+| **Built-in** | A small model run on your computer by llama.cpp (Qwen3.5 2B, Qwen3.5 0.8B, or the experimental FunctionGemma 270M). Downloaded once, checksum-verified, offline afterwards. |
+| **Local** | Your own OpenAI-compatible server: Ollama, LM Studio, llama.cpp, vLLM. You enter the address and model; ffmpeg-aui doesn't install anything. |
+| **Online** | An online service such as OpenRouter. The API key is kept in your system's credential store. |
+
+The model doesn't run commands. It calls one function per tool, with each tool's parameters as a JSON Schema generated from the tool's manifest. Its answer fills in a tool that you can see and change. Invalid values are rejected by the same validation as clicks, and nothing runs until you press Run.
+
 ## Privacy
 
-- ffmpeg-aui does **not** use any AI service today. Requests are understood by a local parser, and dictation runs on your computer.
-- Your files never leave your computer. The only network traffic is the one-time downloads you start yourself: FFmpeg from GitHub, and the speech model.
-- A future optional AI layer would be off by default and clearly labeled. It would send only your request and file details (never file contents), and it could only fill in tools for you to review. Nothing runs until you press Run.
+- With AI off or built-in, everything stays on your computer.
+- With Local or Online, only your request text and file details (name, duration, resolution, codec, size) are sent, never the files.
+- Network traffic otherwise is only the one-time downloads you start yourself: FFmpeg, the speech model and the built-in AI model.
 
 ## Command line and agents
 

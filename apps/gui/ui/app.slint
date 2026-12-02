@@ -43,6 +43,8 @@ export global Icons {
     out property <image> terminal: @image-url("icons/terminal.svg");
     out property <image> refresh: @image-url("icons/refresh.svg");
     out property <image> stop: @image-url("icons/stop.svg");
+    out property <image> plus: @image-url("icons/plus.svg");
+    out property <image> settings: @image-url("icons/settings.svg");
 
     public pure function by-name(name: string) -> image {
         return name == "cut" ? root.cut
@@ -106,6 +108,10 @@ export struct Ctl {
 export struct Row { items: [Ctl] }
 
 export struct Swatch { color: color, selected: bool }
+
+export struct Tool { id: string, label: string, sub: string, icon: string }
+
+export struct ModelRow { label: string, note: string, status: string, ready: bool }
 
 // ------------------------------------------------------------------ controls
 
@@ -782,6 +788,107 @@ component Conversation {
     }
 }
 
+// ------------------------------------------------------------------ tools and settings
+
+component ToolCard {
+    in property <Tool> tool;
+    callback picked(string);
+    min-height: 64px;
+    Rectangle {
+        border-radius: 14px;
+        background: ta.has-hover ? MaterialPalette.surface-container-highest : MaterialPalette.surface-container;
+        border-width: 1px;
+        border-color: ta.has-hover ? MaterialPalette.primary : MaterialPalette.outline-variant;
+        animate background, border-color { duration: 120ms; }
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 12px;
+            Rectangle {
+                width: 38px;
+                height: 38px;
+                y: (parent.height - 38px) / 2;
+                border-radius: 11px;
+                background: MaterialPalette.primary.with-alpha(0.16);
+                Image { source: Icons.by-name(root.tool.icon); colorize: MaterialPalette.primary; width: 18px; height: 18px; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text { text: root.tool.label; color: MaterialPalette.on-surface; font-size: 14px; font-weight: 600; }
+                Text { text: root.tool.sub; color: MaterialPalette.on-surface-variant; font-size: 12px; overflow: elide; }
+            }
+        }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(root.tool.id); } }
+    }
+}
+
+component KeyField {
+    in property <string> label;
+    in property <string> hint;
+    callback edited(string);
+    horizontal-stretch: 1;
+    VerticalLayout {
+        TextField {
+            horizontal-stretch: 1;
+            label: root.label;
+            supporting-text: root.hint;
+            input-type: InputType.password;
+            edited(t) => { root.edited(t); }
+        }
+    }
+}
+
+component ModelCard {
+    in property <ModelRow> info;
+    in property <bool> selected;
+    in property <bool> busy;
+    callback picked();
+    callback download();
+    Rectangle {
+        border-radius: 14px;
+        background: root.selected ? MaterialPalette.primary.with-alpha(0.10) : MaterialPalette.surface-container;
+        border-width: root.selected ? 1.5px : 1px;
+        border-color: root.selected ? MaterialPalette.primary : MaterialPalette.outline-variant;
+        TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 12px;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                y: (parent.height - 18px) / 2;
+                border-radius: 9px;
+                border-width: 2px;
+                border-color: root.selected ? MaterialPalette.primary : MaterialPalette.outline;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: root.selected ? MaterialPalette.primary : transparent;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text { text: root.info.label; color: MaterialPalette.on-surface; font-size: 14px; font-weight: 600; }
+                Text { text: root.info.note; color: MaterialPalette.on-surface-variant; font-size: 12px; }
+            }
+            VerticalLayout {
+                alignment: center;
+                if root.info.ready: Text { text: "Ready"; color: Ui.success; font-size: 12px; }
+                if !root.info.ready: OutlineButton {
+                    text: root.info.status;
+                    icon: Icons.upload;
+                    enabled: !root.busy;
+                    clicked => { root.download(); }
+                }
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------ window
 
 export component AppWindow inherits MaterialWindow {
@@ -818,6 +925,27 @@ export component AppWindow inherits MaterialWindow {
     in property <string> understood;
     in property <string> attached;
     in property <bool> recording;
+    in property <[Chip]> hints;
+    in property <string> hints-title: "Try:";
+    in property <[Tool]> tools-a;
+    in property <[Tool]> tools-b;
+    in property <string> ai-label: "Patterns only";
+    in property <bool> ai-on;
+
+    // settings
+    in-out property <bool> settings-open;
+    in-out property <int> s-mode;
+    in-out property <int> s-builtin;
+    in-out property <string> s-local-url;
+    in-out property <string> s-local-model;
+    in-out property <string> s-online-url;
+    in-out property <string> s-online-model;
+    in-out property <string> s-online-key;
+    in property <string> s-key-hint;
+    in property <string> s-status;
+    in property <bool> s-busy;
+    in property <[ModelRow]> s-models;
+    in property <[SegmentedItem]> s-mode-items;
     in property <string> placeholder: "Drop a file, then say what you want";
 
     callback submit(string);
@@ -835,6 +963,13 @@ export component AppWindow inherits MaterialWindow {
     callback refresh-preview();
     callback close-widget();
     callback pick-accent(int);
+    callback hint(string);
+    callback pick-tool(string);
+    callback open-settings();
+    callback settings-save();
+    callback settings-test();
+    callback settings-download(int);
+    public function show-tools() { tools-popup.show(); }
 
 
     VerticalLayout {
@@ -858,11 +993,24 @@ export component AppWindow inherits MaterialWindow {
             }
             Text { text: "ffmpeg-aui"; color: MaterialPalette.on-surface; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 0; }
             Rectangle { horizontal-stretch: 1; }
-            HorizontalLayout {
-                spacing: 7px;
+            // AI status: click to choose how requests are understood
+            Rectangle {
                 horizontal-stretch: 0;
-                Rectangle { width: 7px; height: 7px; y: (parent.height - 7px) / 2; border-radius: 4px; background: Ui.success; }
-                Text { text: "Works offline"; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; }
+                height: 32px;
+                y: 6px;
+                border-radius: 16px;
+                background: ai-ta.has-hover ? MaterialPalette.surface-container-high : MaterialPalette.surface-container;
+                border-width: 1px;
+                border-color: MaterialPalette.outline-variant;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 7px;
+                    Rectangle { width: 7px; height: 7px; y: (parent.height - 7px) / 2; border-radius: 4px; background: root.ai-on ? Ui.success : MaterialPalette.outline; }
+                    Text { text: root.ai-label; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; }
+                    Image { source: Icons.settings; colorize: MaterialPalette.on-surface-variant; width: 14px; height: 14px; y: (parent.height - 14px) / 2; }
+                }
+                ai-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-settings(); } }
             }
             IconButton { icon: Icons.upload; tooltip: "Add files"; clicked => { root.browse-files(); } }
             IconButton { icon: Icons.palette; tooltip: "Appearance"; clicked => { theme-popup.show(); } }
@@ -957,6 +1105,21 @@ export component AppWindow inherits MaterialWindow {
             Rectangle { horizontal-stretch: 1; }
         }
 
+        // phrases that work (patterns) or fit the open tool; click to put one in the composer
+        if root.hints.length > 0: HorizontalLayout {
+            Rectangle { horizontal-stretch: 1; }
+            HorizontalLayout {
+                max-width: 820px;
+                horizontal-stretch: 1000;
+                spacing: 8px;
+                padding-left: 8px;
+                Text { text: root.hints-title; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; }
+                for h in root.hints: ActionChip { text: h.label; clicked => { root.hint(h.label); } }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
         // composer
         HorizontalLayout {
             Rectangle { horizontal-stretch: 1; }
@@ -969,9 +1132,13 @@ export component AppWindow inherits MaterialWindow {
                 border-width: input.has-focus ? 1.5px : 1px;
                 border-color: input.has-focus || root.recording ? MaterialPalette.primary : MaterialPalette.outline-variant;
                 HorizontalLayout {
-                    padding-left: 12px;
+                    padding-left: 8px;
                     padding-right: 8px;
-                    spacing: 10px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton { icon: Icons.plus; tooltip: "Tools"; clicked => { tools-popup.show(); } }
+                    }
                     if root.attached != "": VerticalLayout {
                         alignment: center;
                         Rectangle {
@@ -1077,6 +1244,147 @@ export component AppWindow inherits MaterialWindow {
                         border-color: MaterialPalette.on-surface;
                         TouchArea { mouse-cursor: pointer; clicked => { root.pick-accent(i); } }
                     }
+                }
+            }
+        }
+    }
+
+    // the "+" menu: every tool, one click away (works with or without AI)
+    tools-popup := PopupWindow {
+        width: min(660px, root.width - 48px);
+        x: (root.width - self.width) / 2;
+        y: max(16px, root.height - 500px);
+        Rectangle {
+            border-radius: 22px;
+            background: MaterialPalette.surface-container-low;
+            border-width: 1px;
+            border-color: MaterialPalette.outline-variant;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Tools"; color: MaterialPalette.on-surface; font-size: 17px; font-weight: 700; vertical-alignment: center; }
+                    Text { text: "Pick one, or just say what you want"; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        spacing: 10px;
+                        horizontal-stretch: 1;
+                        for t in root.tools-a: ToolCard { tool: t; picked(id) => { root.pick-tool(id); } }
+                    }
+                    VerticalLayout {
+                        spacing: 10px;
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        for t in root.tools-b: ToolCard { tool: t; picked(id) => { root.pick-tool(id); } }
+                    }
+                }
+            }
+        }
+    }
+
+    // AI settings
+    if root.settings-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #000000a8;
+        TouchArea { }
+        Rectangle {
+            width: min(600px, parent.width - 48px);
+            height: min(card.preferred-height, parent.height - 48px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 24px;
+            background: MaterialPalette.surface-container-low;
+            border-width: 1px;
+            border-color: MaterialPalette.outline-variant;
+            clip: true;
+            card := VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+                Text { text: "How should requests be understood?"; color: MaterialPalette.on-surface; font-size: 20px; font-weight: 700; }
+                Text {
+                    text: "Whatever you choose, nothing runs until you press Run, and your files never leave your computer.";
+                    color: MaterialPalette.on-surface-variant;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                Seg { label: "Mode"; items: root.s-mode-items; index: root.s-mode; picked(i) => { root.s-mode = i; } }
+
+                if root.s-mode == 0: Text {
+                    text: "Built-in patterns, no AI. While you type you'll see phrases that work, and every tool is in the + menu.";
+                    color: MaterialPalette.on-surface;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                if root.s-mode == 1: VerticalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: "Runs on this computer with llama.cpp. Downloaded once; works offline after that.";
+                        color: MaterialPalette.on-surface;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    for m[i] in root.s-models: ModelCard {
+                        info: m;
+                        selected: i == root.s-builtin;
+                        busy: root.s-busy;
+                        picked => { root.s-builtin = i; }
+                        download => { root.s-builtin = i; root.settings-download(i); }
+                    }
+                }
+                if root.s-mode == 2: VerticalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: "Use a model server you already run (Ollama, LM Studio, llama.cpp…). Any OpenAI-compatible address works.";
+                        color: MaterialPalette.on-surface;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    Field {
+                        label: "Address";
+                        value: root.s-local-url;
+                        hint: "Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1";
+                        edited(t) => { root.s-local-url = t; }
+                    }
+                    Field {
+                        label: "Model";
+                        value: root.s-local-model;
+                        hint: "The name your server uses, for example qwen3.5:2b";
+                        edited(t) => { root.s-local-model = t; }
+                    }
+                }
+                if root.s-mode == 3: VerticalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: "Use an online service. OpenRouter gives you many models with one key. Only your request and file details are sent, never the files.";
+                        color: MaterialPalette.on-surface;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    Field {
+                        label: "Address";
+                        value: root.s-online-url;
+                        hint: "OpenRouter: https://openrouter.ai/api/v1";
+                        edited(t) => { root.s-online-url = t; }
+                    }
+                    KeyField { label: "API key"; hint: root.s-key-hint; edited(t) => { root.s-online-key = t; } }
+                    Field {
+                        label: "Model";
+                        value: root.s-online-model;
+                        hint: "Copy a model id from openrouter.ai/models";
+                        edited(t) => { root.s-online-model = t; }
+                    }
+                }
+                if root.s-status != "": Text { text: root.s-status; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    if root.s-mode != 0: OutlineButton { text: "Test"; enabled: !root.s-busy; clicked => { root.settings-test(); } }
+                    TextButton { text: "Cancel"; clicked => { root.settings-open = false; } }
+                    FilledButton { text: "Save"; clicked => { root.settings-save(); } }
                 }
             }
         }

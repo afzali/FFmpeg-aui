@@ -234,7 +234,26 @@ pub fn download_resumable(url: &str, dest: &Path, size_hint: u64, on_progress: &
     Err(download_err(format!("the connection kept dropping ({last_error}). Run it again to continue where it stopped.")))
 }
 
-fn sha256_file(path: &Path) -> Result<String, FfmpegError> {
+/// Unpacks every file of a `.zip`, `.tar.gz` or `.tar.xz` archive into `target`.
+pub fn extract_all(archive: &Path, target: &Path) -> Result<(), FfmpegError> {
+    let name = archive.to_string_lossy().to_ascii_lowercase();
+    let name = name.trim_end_matches(".part");
+    if name.ends_with(".zip") {
+        let mut zip = zip::ZipArchive::new(File::open(archive)?).map_err(|e| download_err(e.to_string()))?;
+        zip.extract(target).map_err(|e| download_err(e.to_string()))?;
+        return Ok(());
+    }
+    let mut tar_bytes = Vec::new();
+    if name.ends_with(".tar.xz") {
+        lzma_rs::xz_decompress(&mut BufReader::new(File::open(archive)?), &mut tar_bytes).map_err(|e| download_err(e.to_string()))?;
+    } else {
+        flate2::read::GzDecoder::new(File::open(archive)?).read_to_end(&mut tar_bytes)?;
+    }
+    tar::Archive::new(&tar_bytes[..]).unpack(target)?;
+    Ok(())
+}
+
+pub fn sha256_file(path: &Path) -> Result<String, FfmpegError> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];

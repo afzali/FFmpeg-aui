@@ -261,6 +261,59 @@ pub fn suggest(files: &[MediaInfo]) -> Vec<Suggestion> {
     out
 }
 
+/// Phrases the pattern parser understands for a tool, shown as hints. Each one works
+/// when typed with that tool open.
+pub fn examples(widget: &str) -> &'static [&'static str] {
+    match widget {
+        VideoCutter::ID => &["start at 0:10", "end at 1:30", "cut from 0:05 to 0:20", "keep the first 30 seconds"],
+        Compressor::ID => &["make it 720p", "much smaller", "high quality", "use H.265"],
+        AudioExtractor::ID => &["as MP3", "as FLAC", "as WAV"],
+        Converter::ID => &["convert to MKV", "convert to MOV", "convert to WebM"],
+        FrameGrabber::ID => &["at 0:05", "screenshot at 0:05 as jpg"],
+        GifMaker::ID => &["gif from 0:02 to 0:06", "gif of the first 3 seconds"],
+        Rotate::ID => &["rotate left", "rotate 180", "mirror"],
+        Speed::ID => &["2x", "4x", "slow motion"],
+        Loudness::ID => &["normalize"],
+        _ => &[],
+    }
+}
+
+/// Hints for the open tool (all steps of a composite).
+pub fn tool_examples(tool: &ToolRef) -> Vec<&'static str> {
+    match tool {
+        ToolRef::Widget { id } => examples(id).to_vec(),
+        ToolRef::Composite { spec } => spec.steps.iter().flat_map(|s| examples(&s.widget).iter().take(2).copied()).collect(),
+    }
+}
+
+/// When a request isn't understood: phrasings for the tool it seems to be about, or
+/// general ones.
+pub fn suggest_phrasing(text: &str) -> Vec<&'static str> {
+    let t = text.to_lowercase();
+    let topics: [(&[&str], &str); 9] = [
+        (&["cut", "trim", "clip", "keep", "remove the"], VideoCutter::ID),
+        (&["compress", "small", "size", "big", "heavy", "quality", "resolution", "share"], Compressor::ID),
+        (&["audio", "sound", "music", "mp3", "song"], AudioExtractor::ID),
+        (&["convert", "format", "mkv", "mov", "webm", "avi"], Converter::ID),
+        (&["frame", "picture", "photo", "image", "screenshot", "thumbnail"], FrameGrabber::ID),
+        (&["gif", "animation", "loop"], GifMaker::ID),
+        (&["rotate", "turn", "flip", "mirror", "sideways", "upside"], Rotate::ID),
+        (&["speed", "fast", "slow", "timelapse"], Speed::ID),
+        (&["loud", "quiet", "volume", "normalize"], Loudness::ID),
+    ];
+    let matched: Vec<&'static str> = topics
+        .iter()
+        .filter(|(keys, _)| keys.iter().any(|k| t.contains(k)))
+        .flat_map(|(_, id)| examples(id).iter().copied())
+        .take(4)
+        .collect();
+    if matched.is_empty() {
+        vec!["cut from 0:15 to 1:25", "make it 720p", "extract the audio as MP3", "make a gif"]
+    } else {
+        matched
+    }
+}
+
 const RESOLUTIONS: &[&str] = &["2160", "1440", "1080", "720", "480", "360"];
 const RANGE_WORDS: &[&str] = &["from", "to", "until", "till", "between", "and", "first", "last", "at", "after", "-", "start", "end"];
 
@@ -347,7 +400,8 @@ pub fn parse_intent(text: &str, media: Option<&MediaInfo>) -> Result<Plan, Strin
     let hevc = has(&["h265", "h.265", "hevc"]);
     let wants_compress = resolution.is_some()
         || hevc
-        || has(&["compress", "smaller", "shrink", "reduce", "small", "lighter", "file size", "whatsapp", "telegram", "email", "discord"]);
+        || has(&["compress", "smaller", "shrink", "reduce", "small", "lighter", "file size", "whatsapp", "telegram", "email", "discord"])
+        || has(&["high quality", "best quality", "good quality", "keep quality", "tiny", "smallest"]);
     let quality = if has(&["tiny", "smallest", "as small as possible", "minimum size"]) {
         Some("tiny")
     } else if has(&["much smaller", "very small"]) {
@@ -507,6 +561,20 @@ mod tests {
         let p = parse_intent("compress to 720", None).unwrap();
         assert_eq!(widgets(&p), vec![Compressor::ID]);
         assert!(parse_intent("make it pretty", None).is_err());
+    }
+
+    #[test]
+    fn every_hint_is_understood() {
+        // Hints must work when typed: each maps to its own tool.
+        for id in [Compressor::ID, AudioExtractor::ID, Converter::ID, GifMaker::ID, Rotate::ID, Speed::ID, Loudness::ID] {
+            for ex in examples(id) {
+                let p = parse_intent(ex, None).unwrap_or_else(|e| panic!("{ex}: {e}"));
+                assert!(widgets(&p).contains(&id.to_string()), "{ex} → {:?}", widgets(&p));
+            }
+        }
+        assert_eq!(widgets(&parse_intent("cut from 0:05 to 0:20", None).unwrap()), vec![VideoCutter::ID]);
+        assert_eq!(widgets(&parse_intent("screenshot at 0:05 as jpg", None).unwrap()), vec![FrameGrabber::ID]);
+        assert_eq!(suggest_phrasing("I want to trim this")[0], "start at 0:10");
     }
 
     #[test]

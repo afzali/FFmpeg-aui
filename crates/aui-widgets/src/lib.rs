@@ -15,6 +15,7 @@ pub mod converter;
 pub mod cutter;
 pub mod generated;
 pub mod intent;
+pub mod llm;
 pub mod recipes;
 pub mod registry;
 pub mod session;

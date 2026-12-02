@@ -8,6 +8,8 @@
 
 mod app;
 mod rows;
+mod runtime;
+mod secrets;
 mod theme;
 #[cfg(feature = "voice")]
 mod voice;
@@ -48,6 +50,12 @@ fn main() -> Result<()> {
     ui.on_refresh_preview(|| with_app(|a| a.refresh_preview()));
     ui.on_close_widget(|| with_app(|a| a.close_widget()));
     ui.on_pick_accent(|i| with_app(|a| a.pick_accent(i.max(0) as usize)));
+    ui.on_hint(|t| with_app(|a| a.hint(&t)));
+    ui.on_pick_tool(|id| with_app(|a| a.pick_tool(&id)));
+    ui.on_open_settings(|| with_app(|a| a.open_settings()));
+    ui.on_settings_save(|| with_app(|a| a.settings_save()));
+    ui.on_settings_test(|| with_app(|a| a.settings_test()));
+    ui.on_settings_download(|i| with_app(|a| a.settings_download(i.max(0) as usize)));
 
     // Files dropped anywhere on the window.
     let weak = ui.as_weak();
@@ -84,12 +92,38 @@ fn main() -> Result<()> {
         EventResult::Propagate
     });
 
+    // Debug aid: open a panel at start (--show settings | --show tools), for screenshots and tests.
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(panel) = raw.windows(2).find(|w| w[0] == "--show").map(|w| w[1].clone()) {
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(1200), move || match panel.as_str() {
+            "settings" => with_app(|a| a.open_settings()),
+            "settings-builtin" | "settings-local" | "settings-online" => {
+                with_app(|a| a.open_settings());
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_s_mode(match panel.as_str() {
+                        "settings-builtin" => 1,
+                        "settings-local" => 2,
+                        _ => 3,
+                    });
+                }
+            }
+            "tools" => {
+                if let Some(ui) = weak.upgrade() {
+                    ui.invoke_show_tools();
+                }
+            }
+            _ => {}
+        });
+    }
+
     // Files passed on the command line.
-    let args: Vec<PathBuf> = std::env::args().skip(1).map(PathBuf::from).filter(|p| p.is_file()).collect();
+    let args: Vec<PathBuf> = raw.iter().map(PathBuf::from).filter(|p| p.is_file()).collect();
     if !args.is_empty() {
         slint::Timer::single_shot(std::time::Duration::from_millis(200), move || with_app(|a| a.add_files(args)));
     }
 
     ui.run()?;
+    with_app(|a| a.shutdown()); // stop llama.cpp and the microphone
     Ok(())
 }

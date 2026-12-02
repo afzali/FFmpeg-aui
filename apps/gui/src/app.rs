@@ -13,15 +13,18 @@ use aui_core::graph::StreamKind;
 use aui_core::media::MediaInfo;
 use aui_core::runtime::{Command, Origin, Severity};
 use aui_ffmpeg::{install, Ffmpeg, FfmpegError, Progress};
-use aui_widgets::intent::short_time;
+use aui_widgets::intent::{plan_steps, short_time, suggest_phrasing, tool_examples};
+use aui_widgets::llm::{self, Decision, Endpoint, LlmMode};
 use aui_widgets::recipes::settings_only;
 use aui_widgets::{parse_intent, suggest, summarize, Job, Plan, RecipeBook, Registry, Session, Suggestion, ToolRef};
 use serde_json::{json, Map, Value};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::rows;
+use crate::runtime;
+use crate::secrets;
 use crate::theme;
-use crate::{AppWindow, Chip, Ctl, Msg, Row};
+use crate::{AppWindow, Chip, Ctl, ModelRow, Msg, Row, SegmentedItem, Tool};
 
 thread_local! {
     static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) };
@@ -130,6 +133,8 @@ pub struct App {
     busy: bool,
     scroll: i32,
     thumbs: u32,
+    llm: LlmMode,
+    server: Option<runtime::Server>,
     left: RowStore,
     right: RowStore,
     preview_timer: Timer,
@@ -217,6 +222,57 @@ fn reveal(path: &str) {
     let _ = std::process::Command::new("xdg-open").arg(full.parent().unwrap_or(Path::new("."))).spawn();
 }
 
+/// Applies values one by one, so one bad value (e.g. from an AI) doesn't sink the rest.
+/// Returns (changed ids, rejected "param: reason").
+fn apply_each(session: &mut Session, values: &Map<String, Value>) -> (Vec<String>, Vec<String>) {
+    let mut changed = Vec::new();
+    let mut rejected = Vec::new();
+    for (k, v) in values {
+        match session.apply(&Command::set(k, v.clone()).from(Origin::Ai)) {
+            Ok(c) => changed.extend(c),
+            Err(e) => rejected.push(e.to_string()),
+        }
+    }
+    changed.sort();
+    changed.dedup();
+    (changed, rejected)
+}
+
+fn load_prefs() -> Value {
+    prefs_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}))
+}
+
+fn save_pref(key: &str, value: Value) {
+    let mut prefs = load_prefs();
+    prefs[key] = value;
+    if let Some(p) = prefs_path() {
+        if let Some(d) = p.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = std::fs::write(p, serde_json::to_string_pretty(&prefs).unwrap_or_default());
+    }
+}
+
+fn tool_icon(id: &str) -> &'static str {
+    match id {
+        "media.video.cutter" => "cut",
+        "media.video.compressor" => "compress",
+        "media.audio.extractor" => "music",
+        "media.format.converter" => "convert",
+        "media.image.frame" => "image",
+        "media.image.gif" => "gif",
+        "media.video.rotate" => "rotate",
+        "media.video.speed" => "speed",
+        "media.audio.loudness" => "volume",
+        "media.video.mute" => "mute",
+        _ => "sparkle",
+    }
+}
+
 fn prefs_path() -> Option<PathBuf> {
     Registry::config_dir().map(|d| d.join("prefs.json"))
 }
@@ -254,6 +310,8 @@ impl App {
             busy: false,
             scroll: 0,
             thumbs: 0,
+            llm: serde_json::from_value(load_prefs()["llm"].clone()).unwrap_or_default(),
+            server: None,
             left: RowStore::new(),
             right: RowStore::new(),
             preview_timer: Timer::default(),
@@ -264,6 +322,8 @@ impl App {
         ui.set_w_right(ModelRc::from(app.right.rows.clone()));
         theme::apply(ui, accent);
         app.refresh_recipes();
+        app.refresh_ai(ui);
+        app.set_tools(ui);
         app
     }
 
@@ -412,6 +472,10 @@ impl App {
     // ------------------------------------------------------------ tools
 
     fn open_plan(&mut self, plan: Plan) {
+        self.open_plan_with(plan, true);
+    }
+
+    fn open_plan_with(&mut self, plan: Plan, announce: bool) {
         let logic = match self.registry.load_tool(&plan.tool) {
             Ok(l) => l,
             Err(e) => return self.say(&format!("I couldn't open that tool: {e}"), vec![]),
@@ -421,19 +485,21 @@ impl App {
             return self.say("I need FFmpeg for that. Download it first; it's one click.", self.ffmpeg_chips());
         };
         let mut session = Session::new(logic, ff);
-        let mut cmd = Command::new("set_many").from(Origin::Ai);
-        cmd.args = plan.values.clone();
         if let Some(f) = self.files.first() {
-            cmd.args.insert("input".into(), json!(f.path));
+            let _ = session.apply(&Command::set("input", f.path.clone()));
         }
-        if let Err(e) = session.apply(&cmd) {
-            return self.say(&format!("That didn't fit: {e}"), vec![]);
-        }
+        let (changed, rejected) = apply_each(&mut session, &plan.values);
         let manifest = session.instance().manifest().clone();
         let has_timeline = manifest.views.iter().any(|v| format!("{:?}", v.layout).contains("Timeline"));
-        let live: HashSet<String> = plan.values.keys().cloned().collect();
+        let live: HashSet<String> = changed.into_iter().filter(|c| c != "output").collect();
+        let summary = summarize(&plan.tool, &settings_only(session.instance().state()));
         self.active = Some(Active { tool: plan.tool.clone(), session, live, stage: has_timeline, visual: false });
-        self.say(&format!("{} — change anything, then run it.", plan.summary), vec![]);
+        if announce {
+            self.say(&format!("{summary} — change anything, then run it."), vec![]);
+        }
+        if !rejected.is_empty() {
+            self.note(&format!("Skipped: {}", rejected.join("; ")));
+        }
         self.refresh_composer();
         self.refresh_widget();
         self.refresh_preview();
@@ -460,6 +526,7 @@ impl App {
             ui.set_stage_mode(false);
             self.left.sync(Vec::new());
             self.right.sync(Vec::new());
+            self.refresh_hints();
             return;
         };
         let duration = a.session.media().ok().flatten().and_then(|m| m.duration).unwrap_or(0.0);
@@ -494,6 +561,7 @@ impl App {
             users.map(|m| format!(" · You: “{}”", m.text)).unwrap_or_default()
         );
         ui.set_earlier(earlier.into());
+        self.refresh_hints();
     }
 
     fn schedule_preview(&mut self) {
@@ -593,18 +661,46 @@ impl App {
 
     // ------------------------------------------------------------ requests
 
+    /// Live feedback while typing: what was understood, or phrases that work.
     pub fn typing(&mut self, text: &str) {
         let Some(ui) = self.ui() else { return };
         let t = text.trim();
-        let hint = if t.len() < 3 {
-            String::new()
+        let tool_hints: Vec<&'static str> = self.active.as_ref().map(|a| tool_examples(&a.tool)).unwrap_or_default();
+        let (understood, title, hints): (String, &str, Vec<&'static str>) = if self.llm != LlmMode::Off {
+            if t.is_empty() {
+                (String::new(), "Try:", tool_hints)
+            } else {
+                (format!("Enter to ask {}", self.ai_label()), "", Vec::new())
+            }
+        } else if t.len() < 3 {
+            (String::new(), "Try:", tool_hints)
+        } else if t.split_whitespace().count() <= 5 && self.try_adjust(t).is_some() {
+            ("Enter to apply to the open tool".into(), "", Vec::new())
         } else {
             match parse_intent(t, self.files.first()) {
-                Ok(plan) => format!("{}   ·   Enter to open, no AI needed", plan.summary),
-                Err(_) => String::new(),
+                Ok(plan) => (format!("{}   ·   Enter to open", plan.summary), "", Vec::new()),
+                Err(_) => {
+                    let hints = if tool_hints.is_empty() { suggest_phrasing(t) } else { tool_hints };
+                    (String::new(), "Not sure yet. Try:", hints)
+                }
             }
         };
-        ui.set_understood(hint.into());
+        ui.set_understood(understood.into());
+        ui.set_hints_title(title.into());
+        ui.set_hints(model(hints.iter().map(|h| chip(format!("h:{h}"), *h, "sparkle")).collect()));
+    }
+
+    fn refresh_hints(&mut self) {
+        let text = self.ui().map(|ui| ui.get_composer_text().to_string()).unwrap_or_default();
+        self.typing(&text);
+    }
+
+    /// A hint chip: put the phrase in the composer so the user can adjust it.
+    pub fn hint(&mut self, text: &str) {
+        if let Some(ui) = self.ui() {
+            ui.set_composer_text(text.into());
+        }
+        self.typing(text);
     }
 
     pub fn submit(&mut self, text: &str) {
@@ -612,6 +708,7 @@ impl App {
         if let Some(ui) = self.ui() {
             ui.set_composer_text(SharedString::default());
             ui.set_understood(SharedString::default());
+            ui.set_hints(model(Vec::new()));
         }
         if text.is_empty() {
             return;
@@ -642,36 +739,41 @@ impl App {
             }
         }
 
+        if self.llm != LlmMode::Off {
+            return self.ask_llm(text);
+        }
+        self.rules_request(&text);
+    }
+
+    /// Understanding with the built-in patterns (AI off, or as a fallback).
+    fn rules_request(&mut self, text: &str) {
         // Short edits ("end at 1:30") change the open tool, never replace it.
         if text.split_whitespace().count() <= 5 {
-            if let Some(adjust) = self.try_adjust(&text) {
+            if let Some(adjust) = self.try_adjust(text) {
                 return self.update_active(adjust);
             }
         }
+        match parse_intent(text, self.files.first()) {
+            Ok(plan) => self.apply_plan(plan, true),
+            Err(_) => {
+                let tool_hints: Vec<&'static str> = self.active.as_ref().map(|a| tool_examples(&a.tool)).unwrap_or_default();
+                let phrases = if tool_hints.is_empty() { suggest_phrasing(text) } else { tool_hints };
+                let chips = phrases.iter().map(|p| chip(format!("h:{p}"), *p, "sparkle")).collect();
+                self.say("I didn't catch that. Try one of these phrases, or pick a tool from the + menu.", chips);
+            }
+        }
+    }
 
-        match parse_intent(&text, self.files.first()) {
-            Ok(plan) => {
-                if self.files.is_empty() {
-                    self.say(&format!("Got it: {}. Drop a file and I'll set it up.", plan.summary), vec![]);
-                    self.pending = Some(plan);
-                    return;
-                }
-                match self.fit_into_active(&plan) {
-                    Some(values) => self.update_active(Plan { values, ..plan }),
-                    None => self.open_plan(plan),
-                }
-            }
-            Err(hint) => {
-                if let Some(updated) = self.try_adjust(&text) {
-                    return self.update_active(updated);
-                }
-                let chips = if self.files.is_empty() {
-                    vec![]
-                } else {
-                    self.suggestions.iter().enumerate().map(|(i, s)| chip(format!("s:{i}"), s.title.clone(), s.icon)).collect()
-                };
-                self.say(&hint, chips);
-            }
+    /// Opens a plan, or merges it into the open tool when it fits there.
+    fn apply_plan(&mut self, plan: Plan, announce: bool) {
+        if self.files.is_empty() {
+            self.say(&format!("Got it: {}. Drop a file and I'll set it up.", plan.summary), vec![]);
+            self.pending = Some(plan);
+            return;
+        }
+        match self.fit_into_active(&plan) {
+            Some(values) => self.update_active_with(Plan { values, ..plan }, announce),
+            None => self.open_plan_with(plan, announce),
         }
     }
 
@@ -707,7 +809,12 @@ impl App {
         let manifest = a.session.instance().manifest();
         let lower = text.to_lowercase();
         let words: Vec<&str> = lower.split_whitespace().collect();
-        let time = words.iter().rev().find_map(|w| aui_core::time::parse_time(w.trim_end_matches(['s', '.'])))?;
+        let times: Vec<f64> = words.iter().filter_map(|w| aui_core::time::parse_time(w.trim_end_matches(['s', '.']))).collect();
+        // Two times are a range ("from 0:05 to 0:20"): that's for the full parser.
+        if times.len() != 1 {
+            return None;
+        }
+        let time = times[0];
         let key = if lower.contains("end") || lower.contains("stop") || lower.contains("until") {
             "end"
         } else if lower.contains("start") || lower.contains("begin") || lower.contains("from") {
@@ -724,29 +831,40 @@ impl App {
     }
 
     fn update_active(&mut self, plan: Plan) {
+        self.update_active_with(plan, true);
+    }
+
+    fn update_active_with(&mut self, plan: Plan, announce: bool) {
         let Some(a) = self.active.as_mut() else { return };
-        let mut cmd = Command::new("set_many").from(Origin::Ai);
-        cmd.args = plan.values.clone();
-        match a.session.apply(&cmd) {
-            Ok(changed) => {
-                let visible: Vec<String> = changed.into_iter().filter(|c| c != "output").collect();
-                let labels: Vec<String> = visible
-                    .iter()
-                    .filter_map(|id| a.session.instance().manifest().param(id).map(|p| p.label.clone()))
-                    .collect();
-                a.live = visible.into_iter().collect();
-                let reply = if labels.is_empty() { "That's already set.".to_string() } else { format!("Updated {}.", labels.join(", ")) };
-                self.say(&reply, vec![]);
-                self.refresh_widget();
-                self.schedule_preview();
-                self.fade_live();
-            }
-            Err(e) => self.say(&format!("I couldn't apply that: {e}"), vec![]),
+        let (changed, rejected) = apply_each(&mut a.session, &plan.values);
+        if !rejected.is_empty() {
+            let msg = format!("Skipped: {}", rejected.join("; "));
+            self.note(&msg);
         }
+        let Some(a) = self.active.as_mut() else { return };
+        let visible: Vec<String> = changed.into_iter().filter(|c| c != "output").collect();
+        let labels: Vec<String> = visible
+            .iter()
+            .filter_map(|id| a.session.instance().manifest().param(id).map(|p| p.label.clone()))
+            .collect();
+        a.live = visible.into_iter().collect();
+        if labels.is_empty() {
+            if rejected.is_empty() {
+                self.say("That's already set.", vec![]);
+            }
+        } else if announce {
+            self.say(&format!("Updated {}.", labels.join(", ")), vec![]);
+        }
+        self.refresh_widget();
+        self.schedule_preview();
+        self.fade_live();
     }
 
     pub fn chip(&mut self, id: &str) {
-        if id == "vm:dl" {
+        if let Some(phrase) = id.strip_prefix("h:") {
+            let phrase = phrase.to_string();
+            self.hint(&phrase);
+        } else if id == "vm:dl" {
             #[cfg(feature = "voice")]
             self.download_voice();
         } else if id == "ff:list" {
@@ -889,6 +1007,308 @@ impl App {
                 self.installing = None;
                 self.say("Want to try again?", self.ffmpeg_chips());
             }
+        }
+    }
+
+    // ------------------------------------------------------------ AI
+
+    fn ai_label(&self) -> String {
+        match &self.llm {
+            LlmMode::Builtin { model } => format!("{} · on this computer", runtime::model(model).label),
+            other => other.label(),
+        }
+    }
+
+    fn refresh_ai(&self, ui: &AppWindow) {
+        ui.set_ai_label(self.ai_label().into());
+        ui.set_ai_on(self.llm != LlmMode::Off);
+    }
+
+    fn set_tools(&self, ui: &AppWindow) {
+        let tools: Vec<Tool> = self
+            .registry
+            .native_manifests()
+            .iter()
+            .map(|m| {
+                // First sentence ("H.264" must not end it).
+                let sub = m.description.split(". ").next().unwrap_or_default().trim().trim_end_matches('.').to_string();
+                Tool { id: m.id.clone().into(), label: m.name.clone().into(), sub: sub.into(), icon: tool_icon(&m.id).into() }
+            })
+            .collect();
+        let half = tools.len().div_ceil(2);
+        ui.set_tools_a(model(tools[..half].to_vec()));
+        ui.set_tools_b(model(tools[half..].to_vec()));
+    }
+
+    /// The + menu: open a tool directly (asks for a file first if there is none).
+    pub fn pick_tool(&mut self, id: &str) {
+        let plan = plan_steps(vec![("main", id, Map::new())]);
+        if self.files.is_empty() {
+            let name = self.registry.native_manifests().into_iter().find(|m| m.id == id).map(|m| m.name).unwrap_or_default();
+            self.pending = Some(plan);
+            self.say(&format!("Choose a file for {name}, or drop one on the window."), vec![]);
+            self.browse_files();
+        } else {
+            self.open_plan(plan);
+        }
+    }
+
+    fn ask_llm(&mut self, text: String) {
+        let widgets = self.registry.native_manifests();
+        let files = self.files.clone();
+        let open = self.active.as_ref().map(|a| (a.session.instance().manifest().clone(), a.session.instance().state().clone()));
+        let mode = self.llm.clone();
+        let running = self.server.as_ref().map(|s| (s.model_id.clone(), s.base_url.clone()));
+        let label = self.ai_label();
+        self.push(Msg { kind: "app".into(), text: format!("Thinking… ({label})").into(), ..Default::default() });
+        let index = self.messages.row_count() - 1;
+        std::thread::spawn(move || {
+            let mut started = None;
+            let endpoint = match &mode {
+                LlmMode::Builtin { model } => match running.filter(|(id, _)| id == model) {
+                    Some((_, url)) => Ok(Endpoint { base_url: url, api_key: None, model: model.clone() }),
+                    None => runtime::start(model).map(|server| {
+                        let e = Endpoint { base_url: server.base_url.clone(), api_key: None, model: model.clone() };
+                        started = Some(server);
+                        e
+                    }),
+                },
+                LlmMode::Local { base_url, model } => Ok(Endpoint { base_url: base_url.clone(), api_key: None, model: model.clone() }),
+                LlmMode::Online { base_url, model } => {
+                    Ok(Endpoint { base_url: base_url.clone(), api_key: secrets::get_key(), model: model.clone() })
+                }
+                LlmMode::Off => Err("AI is off".to_string()),
+            };
+            let result = endpoint.and_then(|e| llm::ask(&e, &widgets, &files, open.as_ref().map(|(m, s)| (m, s)), &text));
+            let _ = slint::invoke_from_event_loop(move || with_app(|a| a.llm_done(index, text, result, started)));
+        });
+    }
+
+    fn llm_done(&mut self, index: usize, text: String, result: Result<llm::Answer, String>, started: Option<runtime::Server>) {
+        if started.is_some() {
+            self.server = started;
+        }
+        let set_text = |a: &mut App, t: &str| {
+            if let Some(mut m) = a.messages.row_data(index) {
+                m.text = t.into();
+                a.messages.set_row_data(index, m);
+            }
+        };
+        match result {
+            Ok(answer) => {
+                let message = if answer.message.is_empty() { "Here you go.".to_string() } else { answer.message.clone() };
+                set_text(self, &message);
+                match answer.decision {
+                    Decision::Open(plan) => self.apply_plan(plan, false),
+                    Decision::Update(values) => match self.active.as_ref().map(|a| a.tool.clone()) {
+                        Some(tool) => self.update_active_with(Plan { tool, values, summary: String::new() }, false),
+                        None => self.note("There's no open tool to change."),
+                    },
+                    Decision::Run => self.run(),
+                    Decision::Chat => {}
+                }
+            }
+            Err(e) => {
+                set_text(self, &format!("The AI didn't answer ({e}). I used the built-in patterns instead."));
+                self.rules_request(&text);
+            }
+        }
+    }
+
+    pub fn open_settings(&mut self) {
+        let Some(ui) = self.ui() else { return };
+        let saved = load_prefs()["llm_saved"].clone();
+        let s = |k: &str, d: &str| saved[k].as_str().filter(|v| !v.is_empty()).unwrap_or(d).to_string();
+        let mut local_url = s("local_url", "http://localhost:11434/v1");
+        let mut local_model = s("local_model", "");
+        let mut online_url = s("online_url", "https://openrouter.ai/api/v1");
+        let mut online_model = s("online_model", "");
+        let mut builtin = saved["builtin"].as_str().unwrap_or(runtime::MODELS[0].id).to_string();
+        let mode = match &self.llm {
+            LlmMode::Off => 0,
+            LlmMode::Builtin { model } => {
+                builtin = model.clone();
+                1
+            }
+            LlmMode::Local { base_url, model } => {
+                (local_url, local_model) = (base_url.clone(), model.clone());
+                2
+            }
+            LlmMode::Online { base_url, model } => {
+                (online_url, online_model) = (base_url.clone(), model.clone());
+                3
+            }
+        };
+        let items: Vec<SegmentedItem> = ["Off", "Built-in", "Local", "Online"]
+            .iter()
+            .map(|t| SegmentedItem { icon: Image::default(), text: (*t).into() })
+            .collect();
+        ui.set_s_mode_items(model(items));
+        ui.set_s_mode(mode);
+        ui.set_s_builtin(runtime::MODELS.iter().position(|m| m.id == builtin).unwrap_or(0) as i32);
+        ui.set_s_local_url(local_url.into());
+        ui.set_s_local_model(local_model.into());
+        ui.set_s_online_url(online_url.into());
+        ui.set_s_online_model(online_model.into());
+        ui.set_s_online_key(SharedString::default());
+        ui.set_s_key_hint(
+            if secrets::get_key().is_some() { "A key is saved. Leave this empty to keep it." } else { "Kept in your system's credential store" }.into(),
+        );
+        ui.set_s_status(SharedString::default());
+        ui.set_s_busy(false);
+        Self::refresh_model_rows(&ui);
+        ui.set_settings_open(true);
+    }
+
+    fn refresh_model_rows(ui: &AppWindow) {
+        let server_missing = runtime::server_exe().is_none();
+        let rows: Vec<ModelRow> = runtime::MODELS
+            .iter()
+            .map(|m| {
+                let mb = m.size_mb + if server_missing { runtime::SERVER_MB } else { 0 };
+                let size = if mb >= 1000 { format!("{:.1} GB", mb as f64 / 1000.0) } else { format!("{mb} MB") };
+                ModelRow { label: m.label.into(), note: m.note.into(), status: format!("Download {size}").into(), ready: runtime::is_ready(m.id) }
+            })
+            .collect();
+        ui.set_s_models(model(rows));
+    }
+
+    fn mode_from_ui(ui: &AppWindow) -> LlmMode {
+        let idx = (ui.get_s_builtin().max(0) as usize).min(runtime::MODELS.len() - 1);
+        match ui.get_s_mode() {
+            1 => LlmMode::Builtin { model: runtime::MODELS[idx].id.to_string() },
+            2 => LlmMode::Local { base_url: ui.get_s_local_url().trim().to_string(), model: ui.get_s_local_model().trim().to_string() },
+            3 => LlmMode::Online { base_url: ui.get_s_online_url().trim().to_string(), model: ui.get_s_online_model().trim().to_string() },
+            _ => LlmMode::Off,
+        }
+    }
+
+    fn check_mode(ui: &AppWindow, mode: &LlmMode) -> Result<(), String> {
+        match mode {
+            LlmMode::Builtin { model } if !runtime::is_ready(model) => Err(format!("Download {} first.", runtime::model(model).label)),
+            LlmMode::Local { base_url, model } | LlmMode::Online { base_url, model } if base_url.is_empty() || model.is_empty() => {
+                Err("Fill in the address and the model.".into())
+            }
+            LlmMode::Online { .. } if ui.get_s_online_key().trim().is_empty() && secrets::get_key().is_none() => Err("Add your API key.".into()),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn settings_save(&mut self) {
+        let Some(ui) = self.ui() else { return };
+        let mode = Self::mode_from_ui(&ui);
+        if let Err(e) = Self::check_mode(&ui, &mode) {
+            return ui.set_s_status(e.into());
+        }
+        let key = ui.get_s_online_key().to_string();
+        if matches!(mode, LlmMode::Online { .. }) && !key.trim().is_empty() {
+            if let Err(e) = secrets::set_key(Some(&key)) {
+                return ui.set_s_status(format!("The key couldn't be saved: {e}").into());
+            }
+        }
+        if self.server.as_ref().is_some_and(|s| mode != (LlmMode::Builtin { model: s.model_id.clone() })) {
+            self.server = None; // stops llama.cpp
+        }
+        save_pref(
+            "llm_saved",
+            json!({
+                "local_url": ui.get_s_local_url().to_string(),
+                "local_model": ui.get_s_local_model().to_string(),
+                "online_url": ui.get_s_online_url().to_string(),
+                "online_model": ui.get_s_online_model().to_string(),
+                "builtin": runtime::MODELS[(ui.get_s_builtin().max(0) as usize).min(runtime::MODELS.len() - 1)].id,
+            }),
+        );
+        save_pref("llm", serde_json::to_value(&mode).unwrap_or_default());
+        self.llm = mode;
+        self.refresh_ai(&ui);
+        ui.set_settings_open(false);
+        let note = match self.llm {
+            LlmMode::Off => "Requests are understood with built-in patterns now.".to_string(),
+            _ => format!("Requests now go to {}.", self.ai_label()),
+        };
+        self.note(&note);
+        self.refresh_hints();
+    }
+
+    pub fn settings_test(&mut self) {
+        let Some(ui) = self.ui() else { return };
+        let mode = Self::mode_from_ui(&ui);
+        if let Err(e) = Self::check_mode(&ui, &mode) {
+            return ui.set_s_status(e.into());
+        }
+        let typed_key = ui.get_s_online_key().trim().to_string();
+        ui.set_s_busy(true);
+        ui.set_s_status("Testing…".into());
+        std::thread::spawn(move || {
+            let mut server = None;
+            let endpoint = match &mode {
+                LlmMode::Builtin { model } => runtime::start(model).map(|s| {
+                    let e = Endpoint { base_url: s.base_url.clone(), api_key: None, model: model.clone() };
+                    server = Some(s);
+                    e
+                }),
+                LlmMode::Local { base_url, model } => Ok(Endpoint { base_url: base_url.clone(), api_key: None, model: model.clone() }),
+                LlmMode::Online { base_url, model } => Ok(Endpoint {
+                    base_url: base_url.clone(),
+                    api_key: if typed_key.is_empty() { secrets::get_key() } else { Some(typed_key) },
+                    model: model.clone(),
+                }),
+                LlmMode::Off => Err("nothing to test".into()),
+            };
+            let status = match endpoint.and_then(|e| llm::test(&e)) {
+                Ok(reply) => format!("It works. The model answered: “{reply}”"),
+                Err(e) => format!("It didn't work: {e}"),
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                with_app(|a| {
+                    if let Some(s) = server {
+                        a.server = Some(s); // keep it running: the first request will be fast
+                    }
+                    if let Some(ui) = a.ui() {
+                        ui.set_s_status(status.into());
+                        ui.set_s_busy(false);
+                    }
+                })
+            });
+        });
+    }
+
+    pub fn settings_download(&mut self, index: usize) {
+        let Some(ui) = self.ui() else { return };
+        let Some(m) = runtime::MODELS.get(index) else { return };
+        ui.set_s_busy(true);
+        ui.set_s_status(format!("Getting ready to download {}…", m.label).into());
+        let id = m.id;
+        let weak = self.ui.clone();
+        std::thread::spawn(move || {
+            let progress_ui = weak.clone();
+            let mut last = u64::MAX;
+            let result = runtime::download(id, &mut |what, done, total| {
+                let pct = if total > 0 { done * 100 / total } else { 0 };
+                if pct != last {
+                    last = pct;
+                    let text = format!("Downloading {what}… {pct}%  ({} of {})", human_size(done), human_size(total));
+                    let _ = progress_ui.upgrade_in_event_loop(move |ui| ui.set_s_status(text.into()));
+                }
+            });
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                ui.set_s_busy(false);
+                ui.set_s_status(match result {
+                    Ok(()) => "Ready. Press Save to use it.".into(),
+                    Err(e) => format!("The download didn't finish: {e}. Press Download again to continue.").into(),
+                });
+                App::refresh_model_rows(&ui);
+            });
+        });
+    }
+
+    /// Called when the window closes: stop llama.cpp and the microphone.
+    pub fn shutdown(&mut self) {
+        self.server = None;
+        #[cfg(feature = "voice")]
+        if let Some(mut r) = self.recorder.take() {
+            r.stop();
         }
     }
 

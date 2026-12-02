@@ -80,6 +80,11 @@ impl Registry {
         user_dir()
     }
 
+    /// Manifests of the built-in tools (what the app can do).
+    pub fn native_manifests(&self) -> Vec<aui_core::manifest::Manifest> {
+        self.natives.iter().map(|w| w.manifest().clone()).collect()
+    }
+
     /// ffmpeg-aui's settings folder (recipes, preferences).
     pub fn config_dir() -> Option<PathBuf> {
         user_dir().and_then(|d| d.parent().map(PathBuf::from))
