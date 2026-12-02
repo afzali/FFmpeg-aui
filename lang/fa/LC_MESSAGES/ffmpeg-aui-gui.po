@@ -1233,3 +1233,6 @@ msgstr "، {1}"
 
 msgid "The AI didn't understand that. I used the built-in patterns instead."
 msgstr "هوش مصنوعی متوجه نشد. از الگوهای داخلی استفاده کردم."
+
+msgid "The AI's answer didn't fit the tool. I used the built-in patterns instead."
+msgstr "پاسخ هوش مصنوعی با ابزار جور نبود. از الگوهای داخلی استفاده کردم."

@@ -499,6 +499,13 @@ impl App {
 
     // ------------------------------------------------------------ tools
 
+    /// True when every value of the plan is accepted by its tool (a small model often invents values).
+    fn plan_is_valid(&self, plan: &Plan) -> bool {
+        let (Ok(logic), Some(ff)) = (self.registry.load_tool(&plan.tool), self.ffmpeg.clone()) else { return true };
+        let mut session = Session::new(logic, ff);
+        apply_each(&mut session, &plan.values).1.is_empty()
+    }
+
     fn open_plan(&mut self, plan: Plan) {
         self.open_plan_with(plan, true);
     }
@@ -1128,6 +1135,10 @@ impl App {
             // A model that neither calls a tool nor says anything has not understood: use the patterns.
             Ok(answer) if answer.message.trim().is_empty() && matches!(answer.decision, Decision::Chat) => {
                 set_text(self, &tr("The AI didn't understand that. I used the built-in patterns instead."));
+                self.rules_request(&text);
+            }
+            Ok(answer) if matches!(&answer.decision, Decision::Open(p) if !self.plan_is_valid(p)) => {
+                set_text(self, &tr("The AI's answer didn't fit the tool. I used the built-in patterns instead."));
                 self.rules_request(&text);
             }
             Ok(answer) => {
