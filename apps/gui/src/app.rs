@@ -200,13 +200,21 @@ fn describe(m: &MediaInfo) -> (String, String) {
     (meta.join(" · "), sentence)
 }
 
+/// Opens the folder that holds `path`, with the file selected where the OS supports it.
 fn reveal(path: &str) {
+    let full = std::path::absolute(path).unwrap_or_else(|_| PathBuf::from(path));
     #[cfg(windows)]
-    let _ = std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn();
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer only understands `/select,"C:\a b\c.mp3"`. Passing it through `.arg()`
+        // quotes the whole argument when the path has spaces, and Explorer then falls back
+        // to the Documents folder.
+        let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", full.display())).spawn();
+    }
     #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").args(["-R", path]).spawn();
+    let _ = std::process::Command::new("open").arg("-R").arg(&full).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = std::process::Command::new("xdg-open").arg(Path::new(path).parent().unwrap_or(Path::new("."))).spawn();
+    let _ = std::process::Command::new("xdg-open").arg(full.parent().unwrap_or(Path::new("."))).spawn();
 }
 
 fn prefs_path() -> Option<PathBuf> {
