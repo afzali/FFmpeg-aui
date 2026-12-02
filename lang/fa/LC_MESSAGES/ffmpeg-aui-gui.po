@@ -1230,3 +1230,6 @@ msgstr "ابزاری به نام `{0}` وجود ندارد. با `ffmpeg-aui wid
 
 msgid ", {1}"
 msgstr "، {1}"
+
+msgid "The AI didn't understand that. I used the built-in patterns instead."
+msgstr "هوش مصنوعی متوجه نشد. از الگوهای داخلی استفاده کردم."

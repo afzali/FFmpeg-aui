@@ -973,6 +973,13 @@ mod tests {
     }
 
     #[test]
+    fn only_the_first_minute_of_audio() {
+        let r = parse_intent("extract audio form file only 1 min from start", None);
+        println!("{r:?}");
+        assert!(r.is_ok());
+    }
+
+    #[test]
     fn short_times() {
         assert_eq!(short_time(75.5), "1:15.5");
         assert_eq!(short_time(3723.0), "1:02:03");

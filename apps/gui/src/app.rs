@@ -1125,6 +1125,11 @@ impl App {
             }
         };
         match result {
+            // A model that neither calls a tool nor says anything has not understood: use the patterns.
+            Ok(answer) if answer.message.trim().is_empty() && matches!(answer.decision, Decision::Chat) => {
+                set_text(self, &tr("The AI didn't understand that. I used the built-in patterns instead."));
+                self.rules_request(&text);
+            }
             Ok(answer) => {
                 let message = if answer.message.is_empty() { tr("Here you go.") } else { answer.message.clone() };
                 set_text(self, &message);
