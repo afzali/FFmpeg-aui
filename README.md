@@ -165,14 +165,18 @@ apps/cli             the command line and the JSON protocol
 - **One command bus.** Clicks, typed requests, scripts and agents all send the same commands. Every change is validated and can be undone.
 - **A media graph, not command strings.** Tools add filters and streams to a graph, and the FFmpeg layer compiles it. FFmpeg's own rules are checked before running, for example "a filtered stream can't be stream-copied".
 
+## Languages
+
+English and Persian (فارسی) are built in: the whole interface (right-to-left layout, Vazirmatn font), the way requests are understood ("از ۰:۱۵ تا ۱:۲۵ را ببر"), and voice dictation. Pick the language from the appearance menu; it follows your system language on first start. Translations live in `lang/<code>/LC_MESSAGES/ffmpeg-aui-gui.po`, and a test fails when a new string has no translation.
+
 ## Roadmap
 
-- Dictation in more languages (tinyasr has Persian, Spanish, French, German, Chinese and more)
+- Dictation in more languages (tinyasr also has Spanish, French, German, Chinese and more)
 - An optional AI layer for requests the local parser can't map (see [Privacy](#privacy))
 - Playback and scrubbing in the preview
 - Joining several files into one
 - More tools: subtitles, crop editor, watermark, screen capture
-- UI translations, starting with Persian
+- More UI languages (all text lives in one `.po` file per language under `lang/`)
 - Installers for Windows, macOS and Linux
 
 Ideas and pull requests are welcome.

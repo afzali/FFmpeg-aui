@@ -35,7 +35,7 @@ impl Release {
         if self.stable {
             format!("FFmpeg {}", self.version)
         } else {
-            "FFmpeg nightly".into()
+            aui_core::i18n::tr("FFmpeg nightly")
         }
     }
 }

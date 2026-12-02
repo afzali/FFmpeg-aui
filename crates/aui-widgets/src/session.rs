@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use aui_core::graph::GraphError;
+use aui_core::i18n::{self, tr};
+use aui_core::tf;
 use aui_core::param::ParamKind;
 use aui_core::runtime::{Command, Issue, Severity, WidgetError, WidgetInstance, WidgetLogic};
 use aui_core::{Graph, MediaInfo, Pipeline};
@@ -13,17 +15,47 @@ use aui_ffmpeg::{compile, display_command, Ffmpeg, FfmpegError, Progress};
 use serde::Serialize;
 use serde_json::{json, Value};
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum SessionError {
-    #[error(transparent)]
-    Widget(#[from] WidgetError),
-    #[error(transparent)]
-    Ffmpeg(#[from] FfmpegError),
-    #[error("cannot build the FFmpeg graph: {0}")]
-    Graph(#[from] GraphError),
-    #[error("the settings are not valid: {}", .0.iter().map(|i| i.message.as_str()).collect::<Vec<_>>().join(" "))]
+    Widget(WidgetError),
+    Ffmpeg(FfmpegError),
+    Graph(GraphError),
     Invalid(Vec<Issue>),
 }
+
+impl From<WidgetError> for SessionError {
+    fn from(e: WidgetError) -> Self {
+        SessionError::Widget(e)
+    }
+}
+
+impl From<FfmpegError> for SessionError {
+    fn from(e: FfmpegError) -> Self {
+        SessionError::Ffmpeg(e)
+    }
+}
+
+impl From<GraphError> for SessionError {
+    fn from(e: GraphError) -> Self {
+        SessionError::Graph(e)
+    }
+}
+
+impl std::fmt::Display for SessionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SessionError::Widget(e) => write!(f, "{e}"),
+            SessionError::Ffmpeg(e) => write!(f, "{e}"),
+            SessionError::Graph(e) => f.write_str(&tf!("cannot build the FFmpeg graph: {1}", e)),
+            SessionError::Invalid(issues) => {
+                let messages: Vec<&str> = issues.iter().map(|i| i.message.as_str()).collect();
+                f.write_str(&tf!("the settings are not valid: {1}", messages.join(" ")))
+            }
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
 
 impl SessionError {
     /// Structured error for JSON replies.
@@ -143,7 +175,7 @@ impl Session {
         let mut issues = Vec::new();
         for p in &self.instance.manifest().params {
             if p.required && self.instance.get(&p.id).is_none() {
-                issues.push(Issue::error(Some(&p.id), format!("{} is required.", p.label)));
+                issues.push(Issue::error(Some(&p.id), tf!("{1} is required.", i18n::tr_label(&p.label))));
             }
         }
         let media = match self.media() {
@@ -157,15 +189,15 @@ impl Session {
         if let Some(out) = self.instance.get("output").and_then(Value::as_str) {
             let out_path = Path::new(out);
             if input.as_deref().is_some_and(|i| same_file(Path::new(i), out_path)) {
-                issues.push(Issue::error(Some("output"), "The output must be a different file from the input."));
+                issues.push(Issue::error(Some("output"), tr("The output must be a different file from the input.")));
             }
             if let Some(dir) = out_path.parent().filter(|d| !d.as_os_str().is_empty()) {
                 if !dir.is_dir() {
-                    issues.push(Issue::error(Some("output"), format!("The folder {} does not exist.", dir.display())));
+                    issues.push(Issue::error(Some("output"), tf!("The folder {1} does not exist.", dir.display())));
                 }
             }
             if out_path.is_file() {
-                issues.push(Issue::info(Some("output"), "The output file exists and will be overwritten."));
+                issues.push(Issue::info(Some("output"), tr("The output file exists and will be overwritten.")));
             }
         }
         if media.is_some() || input.is_none() {

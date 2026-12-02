@@ -10,6 +10,8 @@ use aui_widgets::intent::short_time;
 use serde_json::Value;
 use slint::{Image, ModelRc, SharedString, VecModel};
 
+use aui_core::i18n::{self, tr, tr_label};
+
 use crate::{Ctl, MenuItem, SegmentedItem};
 
 pub struct Built {
@@ -43,14 +45,14 @@ fn base(kind: &str, id: &str, label: &str) -> Ctl {
 
 fn short_label(spec: &ParamSpec) -> String {
     // Composite labels look like "Cut · Start": keep them, they say which step.
-    spec.label.clone()
+    tr_label(&spec.label)
 }
 
 fn param_ctl(ctx: &Ctx, id: &str) -> Option<Ctl> {
     let spec = ctx.manifest.param(id)?;
     let value = ctx.state.get(id).cloned().unwrap_or(Value::Null);
     let mut c = base("text", id, &short_label(spec));
-    c.hint = spec.description.clone().into();
+    c.hint = tr(&spec.description).into();
     c.value = spec.display(&value).into();
     c.issue = issue_for(ctx, id).into();
     c.live = ctx.live.contains(id);
@@ -58,7 +60,7 @@ fn param_ctl(ctx: &Ctx, id: &str) -> Option<Ctl> {
         ParamKind::InputFile { .. } => return None,
         ParamKind::OutputFile { .. } => {
             c.kind = "file".into();
-            c.label = "Save as".into();
+            c.label = tr("Save as").into();
             c.hint = SharedString::default();
         }
         ParamKind::Bool => {
@@ -76,8 +78,17 @@ fn param_ctl(ctx: &Ctx, id: &str) -> Option<Ctl> {
                 c.kind = "segmented".into();
                 let items: Vec<SegmentedItem> = options
                     .iter()
-                    .map(|o| SegmentedItem { icon: Image::default(), text: o.label.clone().into() })
+                    .map(|o| SegmentedItem { icon: Image::default(), text: tr(&o.label).into() })
                     .collect();
+                let mut items = items;
+                let mut vals: Vec<SharedString> = options.iter().map(|o| o.value.clone().into()).collect();
+                if i18n::is_rtl() {
+                    // Right-to-left: the first option is on the right.
+                    items.reverse();
+                    vals.reverse();
+                    c.index = items.len() as i32 - 1 - c.index;
+                }
+                c.vals = ModelRc::new(VecModel::from(vals));
                 c.seg = ModelRc::new(VecModel::from(items));
             } else {
                 c.kind = "dropdown".into();
@@ -85,17 +96,18 @@ fn param_ctl(ctx: &Ctx, id: &str) -> Option<Ctl> {
                     .iter()
                     .map(|o| MenuItem {
                         icon: Image::default(),
-                        text: o.label.clone().into(),
+                        text: tr(&o.label).into(),
                         trailing_text: SharedString::default(),
                         enabled: true,
                     })
                     .collect();
+                c.vals = ModelRc::new(VecModel::from(options.iter().map(|o| SharedString::from(o.value.clone())).collect::<Vec<_>>()));
                 c.menu = ModelRc::new(VecModel::from(items));
             }
         }
         ParamKind::Time => {
             if c.hint.is_empty() {
-                c.hint = "Seconds, or 1:30".into();
+                c.hint = tr("Seconds, or 1:30").into();
             }
         }
         _ => {}
@@ -108,7 +120,8 @@ fn timeline_ctl(ctx: &mut Ctx, start: &str, end: &str) -> Ctl {
     let e = ctx.state.get(end).and_then(Value::as_f64);
     let total = if ctx.duration > 0.0 { ctx.duration } else { e.unwrap_or(s + 10.0).max(s + 1.0) };
     let e_val = e.unwrap_or(total);
-    ctx.range_text = format!("{} → {}   ·   {}", short_time(s), short_time(e_val), short_time((e_val - s).max(0.0)));
+    // The timeline always runs left to right, even in a right-to-left interface: isolate it.
+    ctx.range_text = format!("\u{2066}{} → {}   ·   {}\u{2069}", short_time(s), short_time(e_val), short_time((e_val - s).max(0.0)));
     let mut c = base("timeline", start, "Range");
     c.id2 = end.into();
     c.num = s as f32;
@@ -129,7 +142,7 @@ fn walk(ctx: &mut Ctx, layout: &Layout, out: &mut Vec<Vec<Ctl>>, visual: &mut bo
         }
         Layout::Group { title, children } => {
             if title != "Files" {
-                out.push(vec![base("section", "", &title.to_uppercase())]);
+                out.push(vec![base("section", "", &tr_label(title).to_uppercase())]);
             }
             for c in children {
                 walk(ctx, c, out, visual);
@@ -200,6 +213,17 @@ pub fn build(manifest: &Manifest, view: &str, state: &State, issues: &[Issue], l
             })
             .collect()
     };
-    let (left, right) = (stack(left, false), stack(right, true));
+    // Right-to-left: controls that share a row run from the right.
+    let mirror = |rows: Vec<Vec<Ctl>>| -> Vec<Vec<Ctl>> {
+        rows.into_iter()
+            .map(|mut r| {
+                if i18n::is_rtl() {
+                    r.reverse();
+                }
+                r
+            })
+            .collect()
+    };
+    let (left, right) = (mirror(stack(left, false)), mirror(stack(right, true)));
     Built { left, right, range_text: ctx.range_text, visual }
 }

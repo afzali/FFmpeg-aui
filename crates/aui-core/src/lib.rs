@@ -9,6 +9,7 @@
 //!   graph of filters and streams; the FFmpeg provider compiles it into one command.
 
 pub mod graph;
+pub mod i18n;
 pub mod manifest;
 pub mod media;
 pub mod param;

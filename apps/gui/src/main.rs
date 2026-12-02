@@ -50,6 +50,7 @@ fn main() -> Result<()> {
     ui.on_refresh_preview(|| with_app(|a| a.refresh_preview()));
     ui.on_close_widget(|| with_app(|a| a.close_widget()));
     ui.on_pick_accent(|i| with_app(|a| a.pick_accent(i.max(0) as usize)));
+    ui.on_pick_language(|i| with_app(|a| a.pick_language(i.max(0) as usize)));
     ui.on_hint(|t| with_app(|a| a.hint(&t)));
     ui.on_pick_tool(|id| with_app(|a| a.pick_tool(&id)));
     ui.on_open_settings(|| with_app(|a| a.open_settings()));

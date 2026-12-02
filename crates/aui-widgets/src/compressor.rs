@@ -6,6 +6,8 @@ use aui_core::param::{MediaKind, ParamKind, ParamSpec};
 use aui_core::runtime::{derive_output, get_f64, get_str, Command, Issue, State, WidgetError, WidgetLogic};
 use aui_core::{MediaInfo, Pipeline};
 
+use aui_core::i18n::tr;
+use aui_core::tf;
 use crate::common::{ext_of, input_param, is_mp4_family, output_param, with_ext};
 
 pub struct Compressor {
@@ -128,12 +130,12 @@ impl WidgetLogic for Compressor {
         let mut issues = Vec::new();
         if let Some(m) = media {
             match m.main_video() {
-                None => issues.push(Issue::error(Some("input"), "The input has no video stream.")),
+                None => issues.push(Issue::error(Some("input"), tr("The input has no video stream."))),
                 Some(v) => {
                     let target = get_str(state, "resolution").and_then(|r| r.parse::<u32>().ok());
                     if let (Some(t), Some(h)) = (target, v.height) {
                         if h <= t {
-                            issues.push(Issue::info(Some("resolution"), format!("The video is already {h}p; it will not be scaled.")));
+                            issues.push(Issue::info(Some("resolution"), tf!("The video is already {1}p; it will not be scaled.", h)));
                         }
                     }
                 }
@@ -142,8 +144,8 @@ impl WidgetLogic for Compressor {
         if let Some(out) = get_str(state, "output") {
             if !matches!(ext_of(out).as_deref(), Some("mp4" | "mkv" | "mov" | "m4v")) {
                 issues.push(
-                    Issue::warning(Some("output"), "Use .mp4, .mkv or .mov for H.264/H.265 video.")
-                        .with_fix("Save as .mp4", Command::set("output", with_ext(out, "mp4"))),
+                    Issue::warning(Some("output"), tr("Use .mp4, .mkv or .mov for H.264/H.265 video."))
+                        .with_fix(&tr("Save as .mp4"), Command::set("output", with_ext(out, "mp4"))),
                 );
             }
         }

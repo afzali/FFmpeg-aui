@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::graph::{Codec, FilterArg, Graph, GraphError, Input, OutStream, Output, Source, StreamKind};
 use crate::media::MediaInfo;
 use crate::runtime::WidgetError;
+use crate::tf;
 
 /// The result of planning: a checked graph plus anything the user should know.
 #[derive(Debug, Clone, Serialize)]
@@ -90,7 +91,7 @@ impl Pipeline {
             .track(kind)
             .source
             .clone()
-            .ok_or_else(|| WidgetError::Plan(format!("filter `{filter}` needs a {kind:?} stream, but there is none").to_lowercase()))?;
+            .ok_or_else(|| WidgetError::Plan(tf!("filter `{1}` needs a {2} stream, but there is none", filter, format!("{kind:?}").to_lowercase())))?;
         let out = self.graph.add_filter(filter, args, vec![src], vec![kind]);
         let track = self.track(kind);
         track.source = out.into_iter().next();
@@ -109,7 +110,7 @@ impl Pipeline {
             .track(kind)
             .source
             .clone()
-            .ok_or_else(|| WidgetError::Plan(format!("this needs a {kind:?} stream, but there is none").to_lowercase()))?;
+            .ok_or_else(|| WidgetError::Plan(tf!("this needs a {1} stream, but there is none", format!("{kind:?}").to_lowercase())))?;
         let out = f(&mut self.graph, src)?;
         let track = self.track(kind);
         track.source = Some(out);
@@ -141,7 +142,7 @@ impl Pipeline {
         let track = self.track(kind);
         match track.codec {
             Codec::Encode { .. } => {
-                let msg = format!("stream copy for {kind:?} ignored: an earlier step re-encodes it").to_lowercase();
+                let msg = tf!("stream copy for {1} ignored: an earlier step re-encodes it", format!("{kind:?}").to_lowercase());
                 self.warnings.push(msg);
             }
             _ => track.codec = Codec::Copy,
@@ -165,9 +166,10 @@ impl Pipeline {
         for (kind, mut track) in [(StreamKind::Video, self.video.clone()), (StreamKind::Audio, self.audio.clone())] {
             let Some(source) = track.source.take() else { continue };
             if track.codec == Codec::Copy && track.filtered {
-                self.warnings.push(
-                    format!("{kind:?} is filtered, so it cannot be stream-copied; it will be re-encoded").to_lowercase(),
-                );
+                self.warnings.push(tf!(
+                    "{1} is filtered, so it cannot be stream-copied; it will be re-encoded",
+                    format!("{kind:?}").to_lowercase()
+                ));
                 track.codec = Codec::Auto;
             }
             streams.push(OutStream { source, kind, codec: track.codec, optional: false });

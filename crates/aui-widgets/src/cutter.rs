@@ -7,6 +7,8 @@ use aui_core::runtime::{derive_output, get_bool, get_f64, get_str, Command, Issu
 use aui_core::{MediaInfo, Pipeline};
 use serde_json::{json, Map, Value};
 
+use aui_core::i18n::tr;
+use aui_core::tf;
 use crate::common::{input_param, output_param};
 
 pub struct VideoCutter {
@@ -112,32 +114,32 @@ impl WidgetLogic for VideoCutter {
         let end = get_f64(state, "end");
         if let Some(end) = end {
             if end <= start {
-                issues.push(Issue::error(Some("end"), "End must be after Start."));
+                issues.push(Issue::error(Some("end"), tr("End must be after Start.")));
             }
         }
         if let Some(m) = media {
             if m.main_video().is_none() && m.main_audio().is_none() {
-                issues.push(Issue::error(Some("input"), "The input has no audio or video stream."));
+                issues.push(Issue::error(Some("input"), tr("The input has no audio or video stream.")));
             }
             if let Some(d) = m.duration {
                 if start >= d {
                     issues.push(
-                        Issue::error(Some("start"), format!("Start is after the end of the file ({d:.2}s)."))
-                            .with_fix("Start from the beginning", Command::set("start", 0.0)),
+                        Issue::error(Some("start"), tf!("Start is after the end of the file ({1}s).", format!("{d:.2}")))
+                            .with_fix(&tr("Start from the beginning"), Command::set("start", 0.0)),
                     );
                 }
                 if end.is_some_and(|e| e > d + 0.001) {
                     issues.push(
-                        Issue::warning(Some("end"), format!("End is after the end of the file ({d:.2}s)."))
-                            .with_fix("Cut to the end of the file", Command::set("end", Value::Null)),
+                        Issue::warning(Some("end"), tf!("End is after the end of the file ({1}s).", format!("{d:.2}")))
+                            .with_fix(&tr("Cut to the end of the file"), Command::set("end", Value::Null)),
                     );
                 }
             }
         }
         if get_str(state, "mode") != Some("accurate") && start > 0.0 {
             issues.push(
-                Issue::info(Some("mode"), "Fast mode starts at the keyframe before Start, so the cut may begin a little early.")
-                    .with_fix("Use frame-accurate mode", Command::set("mode", "accurate")),
+                Issue::info(Some("mode"), tr("Fast mode starts at the keyframe before Start, so the cut may begin a little early."))
+                    .with_fix(&tr("Use frame-accurate mode"), Command::set("mode", "accurate")),
             );
         }
         issues

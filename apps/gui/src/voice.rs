@@ -13,27 +13,46 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use aui_core::i18n::{self, tr, Lang};
+use aui_core::tf;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 const COMMIT: &str = "bfa610543c0dbd6aade7ef7a186986462ea380e7";
 pub const MODEL_SOURCE: &str = "github.com/dkaraush/tinyasr";
-/// (file in the repo, local name)
-const FILES: [(&str, &str); 2] = [("en-ru-uk.tzf.gz", "en-ru-uk.tzf"), ("silero_vad.onnx.gz", "silero_vad.onnx")];
-pub const DOWNLOAD_MB: u32 = 33;
+/// Voice activity detection, shared by all languages: (file in the repo, local name).
+const VAD: (&str, &str) = ("silero_vad.onnx.gz", "silero_vad.onnx");
+
+/// The recognizer for a language: (file in the repo, local name, language code, download MB).
+fn recognizer(lang: Lang) -> (&'static str, &'static str, &'static str, u32) {
+    match lang {
+        Lang::En => ("en-ru-uk.tzf.gz", "en-ru-uk.tzf", "en", 33),
+        Lang::Fa => ("en-fa.tzf.gz", "en-fa.tzf", "fa", 31),
+    }
+}
+
+/// Size of the first-use download for the interface language.
+pub fn download_mb() -> u32 {
+    recognizer(i18n::lang()).3
+}
+
+fn files(lang: Lang) -> [(&'static str, &'static str); 2] {
+    let (remote, local, _, _) = recognizer(lang);
+    [(remote, local), VAD]
+}
 
 fn models_dir() -> Option<PathBuf> {
     aui_ffmpeg::install::data_dir().map(|d| d.join("models"))
 }
 
 pub fn models_ready() -> bool {
-    models_dir().is_some_and(|d| FILES.iter().all(|(_, local)| d.join(local).is_file()))
+    models_dir().is_some_and(|d| files(i18n::lang()).iter().all(|(_, local)| d.join(local).is_file()))
 }
 
 /// Downloads and unpacks the models. `on_progress(done, total)` in bytes (total may be 0).
 pub fn download_models(on_progress: &mut dyn FnMut(u64, u64)) -> Result<(), String> {
     let dir = models_dir().ok_or("no folder for models")?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    for (remote, local) in FILES {
+    for (remote, local) in files(i18n::lang()) {
         if dir.join(local).is_file() {
             continue;
         }
@@ -46,7 +65,7 @@ pub fn download_models(on_progress: &mut dyn FnMut(u64, u64)) -> Result<(), Stri
             .and_then(|f| flate2::read::GzDecoder::new(f).read_to_end(&mut out).map_err(|e| e.to_string()));
         if let Err(e) = unpacked {
             let _ = fs::remove_file(&gz_path); // damaged: start over next time
-            return Err(format!("{remote} is damaged ({e}). Please try again."));
+            return Err(tf!("{1} is damaged ({2}). Please try again.", remote, e));
         }
         let tmp = dir.join(format!("{local}.tmp"));
         fs::File::create(&tmp).and_then(|mut f| f.write_all(&out)).map_err(|e| e.to_string())?;
@@ -58,8 +77,9 @@ pub fn download_models(on_progress: &mut dyn FnMut(u64, u64)) -> Result<(), Stri
 
 pub fn load_models() -> Result<Arc<tinyasr::Models>, String> {
     let dir = models_dir().ok_or("no models folder")?;
-    let asr = fs::read(dir.join(FILES[0].1)).map_err(|e| e.to_string())?;
-    let vad = fs::read(dir.join(FILES[1].1)).map_err(|e| e.to_string())?;
+    let [(_, asr_file), (_, vad_file)] = files(i18n::lang());
+    let asr = fs::read(dir.join(asr_file)).map_err(|e| e.to_string())?;
+    let vad = fs::read(dir.join(vad_file)).map_err(|e| e.to_string())?;
     let mut models = tinyasr::Models::load(tinyasr::Files { asr: &asr, vad: &vad }).map_err(str::to_string)?;
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 4);
     models.set_threads(threads);
@@ -125,22 +145,23 @@ impl Recorder {
 /// transcript so far; `done` is true once after `stop` (or on an error, with the message).
 pub fn start(
     models: Arc<tinyasr::Models>,
+    lang: Lang,
     on_text: impl Fn(Result<String, String>, bool) + Send + 'static,
 ) -> Recorder {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
     let handle = std::thread::spawn(move || {
-        if let Err(e) = listen(&models, &flag, &on_text) {
+        if let Err(e) = listen(&models, lang, &flag, &on_text) {
             on_text(Err(e), true);
         }
     });
     Recorder { stop, handle: Some(handle) }
 }
 
-fn listen(models: &tinyasr::Models, stop: &AtomicBool, on_text: &dyn Fn(Result<String, String>, bool)) -> Result<(), String> {
+fn listen(models: &tinyasr::Models, lang: Lang, stop: &AtomicBool, on_text: &dyn Fn(Result<String, String>, bool)) -> Result<(), String> {
     let host = cpal::default_host();
-    let device = host.default_input_device().ok_or("No microphone was found.")?;
-    let config = device.default_input_config().map_err(|e| format!("The microphone can't be opened: {e}"))?;
+    let device = host.default_input_device().ok_or_else(|| tr("No microphone was found."))?;
+    let config = device.default_input_config().map_err(|e| tf!("The microphone can't be opened: {1}", e))?;
     let rate = config.sample_rate().0;
     let channels = config.channels().max(1) as usize;
     let (tx, rx) = mpsc::channel::<Vec<f32>>();
@@ -176,14 +197,18 @@ fn listen(models: &tinyasr::Models, stop: &AtomicBool, on_text: &dyn Fn(Result<S
                 None,
             )
         }
-        other => return Err(format!("Unsupported microphone format: {other:?}")),
+        other => return Err(tf!("Unsupported microphone format: {1}", format!("{other:?}"))),
     }
-    .map_err(|e| format!("The microphone can't be opened: {e}"))?;
-    stream.play().map_err(|e| format!("The microphone can't start: {e}"))?;
+    .map_err(|e| tf!("The microphone can't be opened: {1}", e))?;
+    stream.play().map_err(|e| tf!("The microphone can't start: {1}", e))?;
 
     let started = Instant::now();
     let options = tinyasr::Options { clock: Some(Box::new(move || started.elapsed().as_secs_f64())), ..Default::default() };
-    let mut session = tinyasr::Session::new(models, &["en"], options);
+    // The language the user speaks; a model that doesn't list it (an unexpected file) recognizes all of its own.
+    let want = recognizer(lang).2;
+    let known = models.langs();
+    let langs: Vec<&str> = if known.iter().any(|l| l.eq_ignore_ascii_case(want)) { vec![want] } else { Vec::new() };
+    let mut session = tinyasr::Session::new(models, &langs, options);
     let mut resampler = Resampler::new(rate);
     let mut committed = String::new();
     let mut partial = String::new();
@@ -244,6 +269,18 @@ fn listen(models: &tinyasr::Models, stop: &AtomicBool, on_text: &dyn Fn(Result<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Persian model downloads and loads: `cargo test -p ffmpeg-aui-gui persian_model -- --ignored`
+    #[test]
+    #[ignore]
+    fn persian_model_loads() {
+        i18n::set_lang(Lang::Fa);
+        if !models_ready() {
+            download_models(&mut |_, _| {}).expect("download models");
+        }
+        load_models().expect("load the Persian models");
+        i18n::set_lang(Lang::En);
+    }
 
     /// End-to-end recognition on a WAV file (downloads the models if needed):
     /// `AUI_TEST_WAV=speech.wav cargo test -p ffmpeg-aui-gui -- --ignored --nocapture`

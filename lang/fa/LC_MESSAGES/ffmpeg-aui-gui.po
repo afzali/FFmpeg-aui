@@ -1,0 +1,1232 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: ffmpeg-aui\n"
+"Language: fa\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid " · You: “{1}”"
+msgstr " · شما: «{1}»"
+
+msgid " · {1}% smaller"
+msgstr " · {1}٪ کوچک‌تر"
+
+msgid ", frame-accurate"
+msgstr "، دقیق تا سطح فریم"
+
+msgid ", {1} long"
+msgstr "، به طول {1}"
+
+msgid "A file I can read, but it has no audio or video."
+msgstr "فایلی که می‌توانم بخوانم، اما صدا یا تصویر ندارد."
+
+msgid "A key is saved. Leave this empty to keep it."
+msgstr "یک کلید ذخیره شده است. برای نگه داشتن آن، این را خالی بگذارید."
+
+msgid "API key"
+msgstr "کلید API"
+
+msgid "Accent"
+msgstr "رنگ تأکید"
+
+msgid "Add files"
+msgstr "افزودن فایل"
+
+msgid "Add your API key."
+msgstr "کلید API خود را وارد کنید."
+
+msgid "Address"
+msgstr "نشانی"
+
+msgid "Appearance"
+msgstr "ظاهر"
+
+msgid "Apply the {1} filter"
+msgstr "فیلتر {1} را اعمال کن"
+
+msgid "Back into the conversation"
+msgstr "بازگشت به گفتگو"
+
+msgid "Browse"
+msgstr "انتخاب"
+
+msgid "Built-in"
+msgstr "داخلی"
+
+msgid "Built-in patterns, no AI. While you type you'll see phrases that work, and every tool is in the + menu."
+msgstr "الگوهای داخلی، بدون هوش مصنوعی. هنگام نوشتن عبارت‌های قابل‌فهم را می‌بینید و همهٔ ابزارها در منوی + هستند."
+
+msgid "Built-in · {1}"
+msgstr "داخلی · {1}"
+
+msgid "Cancel"
+msgstr "انصراف"
+
+msgid "Cancelled."
+msgstr "لغو شد."
+
+msgid "Change and run again"
+msgstr "تغییر و اجرای دوباره"
+
+msgid "Change anything: “end at 1:30”, “smaller”, “undo”"
+msgstr "هر چیزی را عوض کنید: «پایان ۱:۳۰»، «کوچک‌تر»، «بازگردانی»"
+
+msgid "Changed from your request"
+msgstr "تغییر داده شده نسبت به درخواست شما"
+
+msgid "Choose a file for {1}, or drop one on the window."
+msgstr "برای {1} یک فایل انتخاب کنید یا آن را روی پنجره رها کنید."
+
+msgid "Choose a rotation or a flip."
+msgstr "یک چرخش یا قرینه‌سازی انتخاب کنید."
+
+msgid "Close"
+msgstr "بستن"
+
+msgid "Closed {1}"
+msgstr "{1} بسته شد"
+
+msgid "Compress · {1}"
+msgstr "فشرده‌سازی · {1}"
+
+msgid "Convert to {1}"
+msgstr "تبدیل به {1}"
+
+msgid "Copy a model id from openrouter.ai/models"
+msgstr "شناسهٔ مدل را از openrouter.ai/models کپی کنید"
+
+msgid "Cut to the end of the file"
+msgstr "برش تا پایان فایل"
+
+msgid "Cut {1} → {2}{3}"
+msgstr "برش {1} ← {2}{3}"
+
+msgid "Dictate"
+msgstr "دیکته"
+
+msgid "Done · {1}"
+msgstr "انجام شد · {1}"
+
+msgid "Done: redo."
+msgstr "انجام شد: بازانجام."
+
+msgid "Done: reset."
+msgstr "انجام شد: بازنشانی."
+
+msgid "Done: undo."
+msgstr "انجام شد: بازگردانی."
+
+msgid "Download voice model"
+msgstr "دانلود مدل صدا"
+
+msgid "Download {1}"
+msgstr "دانلود {1}"
+
+msgid "Download {1} first."
+msgstr "ابتدا {1} را دانلود کنید."
+
+msgid "Downloading the voice model…"
+msgstr "در حال دانلود مدل صدا…"
+
+msgid "Downloading the voice model… {1} MB"
+msgstr "در حال دانلود مدل صدا… {1} مگابایت"
+
+msgid "Downloading the voice model… {1}%"
+msgstr "در حال دانلود مدل صدا… {1}٪"
+
+msgid "Downloading {1}…"
+msgstr "در حال دانلود {1}…"
+
+msgid "Downloading {1}… {2}%  ({3} of {4})"
+msgstr "در حال دانلود {1}… {2}٪  ({3} از {4})"
+
+msgid "Drop a file and I'll run “{1}” on it."
+msgstr "یک فایل رها کنید تا «{1}» را روی آن اجرا کنم."
+
+msgid "Drop a file, then say it, type it, or tap a button."
+msgstr "یک فایل رها کنید، بعد بگویید، بنویسید یا یک دکمه بزنید."
+
+msgid "Drop a file, then say what you want"
+msgstr "یک فایل رها کنید و بگویید چه می‌خواهید"
+
+msgid "Drop files anywhere in the window, or click to choose"
+msgstr "فایل‌ها را هر جای پنجره رها کنید یا برای انتخاب کلیک کنید"
+
+msgid "Drop to add"
+msgstr "برای افزودن رها کنید"
+
+msgid "End"
+msgstr "پایان"
+
+msgid "End is after the end of the file ({1}s)."
+msgstr "پایان بعد از انتهای فایل است ({1} ثانیه)."
+
+msgid "End must be after Start."
+msgstr "پایان باید بعد از شروع باشد."
+
+msgid "Enter to apply to the open tool"
+msgstr "Enter برای اعمال روی ابزار باز"
+
+msgid "Enter to ask {1}"
+msgstr "Enter برای پرسیدن از {1}"
+
+msgid "Even out loudness · {1} LUFS"
+msgstr "یکسان‌سازی بلندی صدا · {1} LUFS"
+
+msgid "Extract audio as {1}"
+msgstr "استخراج صدا به‌صورت {1}"
+
+msgid "Extract audio · original codec"
+msgstr "استخراج صدا · کدک اصلی"
+
+msgid "FFmpeg isn't installed, and I couldn't download it automatically: {1}"
+msgstr "FFmpeg نصب نیست و نتوانستم آن را خودکار دانلود کنم: {1}"
+
+msgid "FFmpeg isn't installed. Pick a version to download."
+msgstr "FFmpeg نصب نیست. یک نسخه برای دانلود انتخاب کنید."
+
+msgid "FFmpeg nightly"
+msgstr "FFmpeg شبانه"
+
+msgid "Fast mode starts at the keyframe before Start, so the cut may begin a little early."
+msgstr "حالت سریع از کلیدفریم قبل از شروع آغاز می‌کند، پس برش ممکن است کمی زودتر شروع شود."
+
+msgid "Fill in the address and the model."
+msgstr "نشانی و مدل را وارد کنید."
+
+msgid "Finishing…"
+msgstr "در حال پایان…"
+
+msgid "Full HD"
+msgstr "فول اچ‌دی"
+
+msgid "Full height"
+msgstr "تمام ارتفاع"
+
+msgid "GIF {1} → {2} · {3} px"
+msgstr "GIF {1} ← {2} · {3} پیکسل"
+
+msgid "GIFs longer than 15 seconds get very large."
+msgstr "GIFهای بلندتر از ۱۵ ثانیه بسیار حجیم می‌شوند."
+
+msgid "Getting ready to download {1}…"
+msgstr "آماده‌سازی دانلود {1}…"
+
+msgid "Got it: {1}. Drop a file and I'll set it up."
+msgstr "متوجه شدم: {1}. یک فایل رها کنید تا آماده‌اش کنم."
+
+msgid "HD"
+msgstr "اچ‌دی"
+
+msgid "Here you go."
+msgstr "بفرمایید."
+
+msgid "How should requests be understood?"
+msgstr "درخواست‌ها چطور فهمیده شوند؟"
+
+msgid "I can't map that without AI yet. Try: \"cut 0:15 to 1:25\", \"compress to 720p\", \"extract mp3\" or \"convert to mkv\"."
+msgstr "بدون هوش مصنوعی هنوز نمی‌توانم این را بفهمم. امتحان کنید: «برش از ۰:۱۵ تا ۱:۲۵»، «فشرده‌سازی به ۷۲۰»، «استخراج mp3» یا «تبدیل به mkv»."
+
+msgid "I can't read {1}: {2}"
+msgstr "نمی‌توانم {1} را بخوانم: {2}"
+
+msgid "I couldn't open that tool: {1}"
+msgstr "نتوانستم آن ابزار را باز کنم: {1}"
+
+msgid "I didn't catch that. Try one of these phrases, or pick a tool from the + menu."
+msgstr "متوجه نشدم. یکی از این عبارت‌ها را امتحان کنید یا از منوی + یک ابزار انتخاب کنید."
+
+msgid "I need FFmpeg for that. Download it first; it's one click."
+msgstr "برای این کار به FFmpeg نیاز دارم. اول آن را دانلود کنید؛ فقط یک کلیک است."
+
+msgid "I need FFmpeg to open files. Download it first; it's one click and I'll open your files right after."
+msgstr "برای باز کردن فایل‌ها به FFmpeg نیاز دارم. اول آن را دانلود کنید؛ فقط یک کلیک است و بعد فایل‌هایتان را باز می‌کنم."
+
+msgid "It didn't work: {1}"
+msgstr "نشد: {1}"
+
+msgid "It works. The model answered: “{1}”"
+msgstr "کار می‌کند. مدل پاسخ داد: «{1}»"
+
+msgid "Keep 5 seconds"
+msgstr "۵ ثانیه نگه دار"
+
+msgid "Kept in your system's credential store"
+msgstr "در مخزن اعتبارنامهٔ سیستم نگه‌داری می‌شود"
+
+msgid "Language"
+msgstr "زبان"
+
+msgid "Listening… press the mic again when you're done"
+msgstr "در حال گوش دادن… وقتی تمام شد دوباره میکروفون را بزنید"
+
+msgid "Local"
+msgstr "محلی"
+
+msgid "Local · {1}"
+msgstr "محلی · {1}"
+
+msgid "Make it 5 seconds"
+msgstr "۵ ثانیه‌اش کن"
+
+msgid "Mode"
+msgstr "حالت"
+
+msgid "Model"
+msgstr "مدل"
+
+msgid "No microphone was found."
+msgstr "میکروفونی پیدا نشد."
+
+msgid "No preview"
+msgstr "بدون پیش‌نمایش"
+
+msgid "Not sure yet. Try:"
+msgstr "هنوز مطمئن نیستم. امتحان کنید:"
+
+msgid "Nothing changed."
+msgstr "چیزی تغییر نکرد."
+
+msgid "Off"
+msgstr "خاموش"
+
+msgid "Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1"
+msgstr "Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1"
+
+msgid "Online"
+msgstr "آنلاین"
+
+msgid "Open a tool first: pick a suggestion or say what you want."
+msgstr "اول یک ابزار باز کنید: یک پیشنهاد انتخاب کنید یا بگویید چه می‌خواهید."
+
+msgid "OpenRouter: https://openrouter.ai/api/v1"
+msgstr "OpenRouter: https://openrouter.ai/api/v1"
+
+msgid "Other versions"
+msgstr "نسخه‌های دیگر"
+
+msgid "Patterns only"
+msgstr "فقط الگوها"
+
+msgid "Pick one, or just say what you want"
+msgstr "یکی را انتخاب کنید یا فقط بگویید چه می‌خواهید"
+
+msgid "Re-encode only what is needed"
+msgstr "فقط آنچه لازم است دوباره کدگذاری شود"
+
+msgid "Ready"
+msgstr "آماده"
+
+msgid "Ready. Press Save to use it."
+msgstr "آماده است. برای استفاده، ذخیره را بزنید."
+
+msgid "Refresh preview"
+msgstr "تازه‌سازی پیش‌نمایش"
+
+msgid "Remove sound"
+msgstr "حذف صدا"
+
+msgid "Requests are understood with built-in patterns now."
+msgstr "درخواست‌ها اکنون با الگوهای داخلی فهمیده می‌شوند."
+
+msgid "Requests now go to {1}."
+msgstr "درخواست‌ها اکنون به {1} می‌روند."
+
+msgid "Rotate 180°"
+msgstr "چرخش ۱۸۰ درجه"
+
+msgid "Rotate left"
+msgstr "چرخش به چپ"
+
+msgid "Rotate or flip"
+msgstr "چرخش یا قرینه"
+
+msgid "Rotate right"
+msgstr "چرخش به راست"
+
+msgid "Run"
+msgstr "اجرا"
+
+msgid "Run on {1} files"
+msgstr "اجرا روی {1} فایل"
+
+msgid "Running…"
+msgstr "در حال اجرا…"
+
+msgid "Runs on this computer with llama.cpp. Downloaded once; works offline after that."
+msgstr "روی همین رایانه با llama.cpp اجرا می‌شود. یک بار دانلود می‌شود و بعد آفلاین کار می‌کند."
+
+msgid "Save"
+msgstr "ذخیره"
+
+msgid "Save as"
+msgstr "ذخیره به‌عنوان"
+
+msgid "Save as .mp4"
+msgstr "ذخیره با پسوند .mp4"
+
+msgid "Save as .{1}"
+msgstr "ذخیره با پسوند .{1}"
+
+msgid "Save as a button"
+msgstr "ذخیره به‌عنوان دکمه"
+
+msgid "Save it as .gif."
+msgstr "آن را با پسوند .gif ذخیره کنید."
+
+msgid "Save it as .{1}."
+msgstr "آن را با پسوند .{1} ذخیره کنید."
+
+msgid "Save the frame at {1} as {2}"
+msgstr "ذخیرهٔ فریم {1} به‌صورت {2}"
+
+msgid "Saved “{1}” as a button. It's on the start screen from now on."
+msgstr "«{1}» به‌عنوان دکمه ذخیره شد. از این پس در صفحهٔ شروع است."
+
+msgid "Seconds, or 1:30"
+msgstr "ثانیه، یا ۱:۳۰"
+
+msgid "Send"
+msgstr "ارسال"
+
+msgid "Show in folder"
+msgstr "نمایش در پوشه"
+
+msgid "Show the FFmpeg command"
+msgstr "نمایش فرمان FFmpeg"
+
+msgid "Skipped: {1}"
+msgstr "رد شد: {1}"
+
+msgid "Skipping {1}: {2}"
+msgstr "رد کردن {1}: {2}"
+
+msgid "Speed {1}×"
+msgstr "سرعت {1}×"
+
+msgid "Start"
+msgstr "شروع"
+
+msgid "Start from the beginning"
+msgstr "شروع از ابتدا"
+
+msgid "Start is after the end of the file ({1}s)."
+msgstr "شروع بعد از انتهای فایل است ({1} ثانیه)."
+
+msgid "Stop listening"
+msgstr "توقف گوش دادن"
+
+msgid "Subtitles are not carried over by this widget."
+msgstr "زیرنویس‌ها توسط این ابزار منتقل نمی‌شوند."
+
+msgid "Test"
+msgstr "آزمایش"
+
+msgid "Testing…"
+msgstr "در حال آزمایش…"
+
+msgid "That's already set."
+msgstr "همین الان تنظیم است."
+
+msgid "The AI didn't answer ({1}). I used the built-in patterns instead."
+msgstr "هوش مصنوعی پاسخ نداد ({1}). از الگوهای داخلی استفاده کردم."
+
+msgid "The download didn't finish: {1}"
+msgstr "دانلود کامل نشد: {1}"
+
+msgid "The download didn't finish: {1}. Press Download again to continue."
+msgstr "دانلود کامل نشد: {1}. برای ادامه دوباره دانلود را بزنید."
+
+msgid "The folder {1} does not exist."
+msgstr "پوشهٔ {1} وجود ندارد."
+
+msgid "The input has no audio or video stream."
+msgstr "ورودی جریان صدا یا تصویر ندارد."
+
+msgid "The input has no audio stream."
+msgstr "ورودی جریان صدا ندارد."
+
+msgid "The input has no video stream."
+msgstr "ورودی جریان تصویر ندارد."
+
+msgid "The key couldn't be saved: {1}"
+msgstr "کلید ذخیره نشد: {1}"
+
+msgid "The microphone can't be opened: {1}"
+msgstr "میکروفون باز نمی‌شود: {1}"
+
+msgid "The microphone can't start: {1}"
+msgstr "میکروفون شروع نمی‌شود: {1}"
+
+msgid "The name your server uses, for example qwen3.5:2b"
+msgstr "نامی که سرور شما استفاده می‌کند، مثلاً qwen3.5:2b"
+
+msgid "The output extension does not match the format (.{1})."
+msgstr "پسوند خروجی با قالب سازگار نیست (.{1})."
+
+msgid "The output extension does not match the format; .{1} is expected."
+msgstr "پسوند خروجی با قالب سازگار نیست؛ .{1} لازم است."
+
+msgid "The output file exists and will be overwritten."
+msgstr "فایل خروجی وجود دارد و بازنویسی می‌شود."
+
+msgid "The output must be a different file from the input."
+msgstr "خروجی باید فایلی غیر از ورودی باشد."
+
+msgid "The video is already {1}p; it will not be scaled."
+msgstr "ویدیو همین حالا {1}p است؛ تغییر اندازه نمی‌کند."
+
+msgid "The video is only {1}s long."
+msgstr "ویدیو فقط {1} ثانیه است."
+
+msgid "The voice model couldn't be loaded: {1}"
+msgstr "مدل صدا بارگذاری نشد: {1}"
+
+msgid "The voice model didn't download: {1}"
+msgstr "مدل صدا دانلود نشد: {1}"
+
+msgid "The voice model is ready. Press the mic and speak."
+msgstr "مدل صدا آماده است. میکروفون را بزنید و صحبت کنید."
+
+msgid "There's no open tool to change."
+msgstr "ابزار بازی برای تغییر وجود ندارد."
+
+msgid "Thinking… ({1})"
+msgstr "در حال فکر کردن… ({1})"
+
+msgid "This build has no voice dictation. Type what you want instead."
+msgstr "این نسخه دیکتهٔ صوتی ندارد. به‌جای آن بنویسید چه می‌خواهید."
+
+msgid "This video has no sound already."
+msgstr "این ویدیو از قبل صدا ندارد."
+
+msgid "Tools"
+msgstr "ابزارها"
+
+msgid "Try:"
+msgstr "امتحان کنید:"
+
+msgid "Unsupported microphone format: {1}"
+msgstr "قالب میکروفون پشتیبانی نمی‌شود: {1}"
+
+msgid "Updated {1}."
+msgstr "{1} به‌روز شد."
+
+msgid "Use .gif"
+msgstr "استفاده از .gif"
+
+msgid "Use .mp4, .mkv or .mov for H.264/H.265 video."
+msgstr "برای ویدیوی H.264/H.265 از .mp4، .mkv یا .mov استفاده کنید."
+
+msgid "Use .{1}"
+msgstr "استفاده از .{1}"
+
+msgid "Use a model server you already run (Ollama, LM Studio, llama.cpp…). Any OpenAI-compatible address works."
+msgstr "از سروری که خودتان اجرا می‌کنید استفاده کنید (Ollama، LM Studio، llama.cpp…). هر نشانی سازگار با OpenAI کار می‌کند."
+
+msgid "Use an online service. OpenRouter gives you many models with one key. Only your request and file details are sent, never the files."
+msgstr "از یک سرویس آنلاین استفاده کنید. OpenRouter با یک کلید مدل‌های زیادی می‌دهد. فقط درخواست و مشخصات فایل ارسال می‌شود، نه خود فایل‌ها."
+
+msgid "Use frame-accurate mode"
+msgstr "استفاده از حالت دقیق تا سطح فریم"
+
+msgid "Use the first frame"
+msgstr "استفاده از اولین فریم"
+
+msgid "Video, audio or images"
+msgstr "ویدیو، صدا یا تصویر"
+
+msgid "Want to try again?"
+msgstr "می‌خواهید دوباره امتحان کنید؟"
+
+msgid "What are we making?"
+msgstr "چه چیزی می‌سازیم؟"
+
+msgid "What should I do? “cut 0:15 to 1:25 and make it 720p”"
+msgstr "چه کار کنم؟ «از ۰:۱۵ تا ۱:۲۵ را ببر و ۷۲۰ کن»"
+
+msgid "Whatever you choose, nothing runs until you press Run, and your files never leave your computer."
+msgstr "هر چه انتخاب کنید، تا اجرا را نزنید چیزی اجرا نمی‌شود و فایل‌های شما هرگز از رایانه‌تان بیرون نمی‌روند."
+
+msgid "Which version? The newest stable one suits almost everyone."
+msgstr "کدام نسخه؟ تازه‌ترین نسخهٔ پایدار برای تقریباً همه مناسب است."
+
+msgid "Your buttons"
+msgstr "دکمه‌های شما"
+
+msgid "balanced"
+msgstr "متعادل"
+
+msgid "cannot build the FFmpeg graph: {1}"
+msgstr "ساخت گراف FFmpeg ممکن نیست: {1}"
+
+msgid "couldn't reach the model ({1})"
+msgstr "به مدل دسترسی پیدا نشد ({1})"
+
+msgid "end"
+msgstr "پایان"
+
+msgid "expected a file path, got {1}"
+msgstr "مسیر فایل لازم بود، دریافت شد: {1}"
+
+msgid "expected a number, got {1}"
+msgstr "عدد لازم بود، دریافت شد: {1}"
+
+msgid "expected a whole number, got {1}"
+msgstr "عدد صحیح لازم بود، دریافت شد: {1}"
+
+msgid "expected one of: {1}"
+msgstr "یکی از این‌ها لازم بود: {1}"
+
+msgid "expected seconds or a timecode like 00:01:30.5, got {1}"
+msgstr "ثانیه یا زمان‌کد مثل 00:01:30.5 لازم بود، دریافت شد: {1}"
+
+msgid "expected text, got {1}"
+msgstr "متن لازم بود، دریافت شد: {1}"
+
+msgid "expected true or false, got {1}"
+msgstr "درست یا نادرست لازم بود، دریافت شد: {1}"
+
+msgid "filter `{1}` needs a {2} stream, but there is none"
+msgstr "فیلتر `{1}` به جریان {2} نیاز دارد، اما وجود ندارد"
+
+msgid "flip upside down"
+msgstr "وارونه کردن عمودی"
+
+msgid "high quality"
+msgstr "کیفیت بالا"
+
+msgid "invalid value for `{1}`: {2}"
+msgstr "مقدار نامعتبر برای `{1}`: {2}"
+
+msgid "mirror"
+msgstr "قرینه"
+
+msgid "missing argument `{1}`"
+msgstr "آرگومان `{1}` وجود ندارد"
+
+msgid "must be at least {1}"
+msgstr "باید حداقل {1} باشد"
+
+msgid "must be at most {1}"
+msgstr "باید حداکثر {1} باشد"
+
+msgid "nothing to redo"
+msgstr "چیزی برای بازانجام نیست"
+
+msgid "nothing to undo"
+msgstr "چیزی برای بازگردانی نیست"
+
+msgid "small file"
+msgstr "فایل کوچک"
+
+msgid "smallest file"
+msgstr "کوچک‌ترین فایل"
+
+msgid "stream copy for {1} ignored: an earlier step re-encodes it"
+msgstr "کپی مستقیم {1} نادیده گرفته شد: یک مرحلهٔ قبل آن را دوباره کدگذاری می‌کند"
+
+msgid "the API key was refused ({1})"
+msgstr "کلید API پذیرفته نشد ({1})"
+
+msgid "the input has no audio stream"
+msgstr "ورودی جریان صدا ندارد"
+
+msgid "the model didn't answer with JSON"
+msgstr "مدل با JSON پاسخ نداد"
+
+msgid "the model or address wasn't found ({1})"
+msgstr "مدل یا نشانی پیدا نشد ({1})"
+
+msgid "the model returned an error {1}: {2}"
+msgstr "مدل خطا داد {1}: {2}"
+
+msgid "the settings are not valid: {1}"
+msgstr "تنظیمات معتبر نیستند: {1}"
+
+msgid "this needs a {1} stream, but there is none"
+msgstr "این به جریان {1} نیاز دارد، اما وجود ندارد"
+
+msgid "too many requests or no credit left; try again later"
+msgstr "درخواست‌ها بیش از حد است یا اعتبار تمام شده؛ بعداً دوباره امتحان کنید"
+
+msgid "unknown action `{1}`"
+msgstr "عمل ناشناخته `{1}`"
+
+msgid "unknown parameter `{1}`"
+msgstr "پارامتر ناشناخته `{1}`"
+
+msgid "video"
+msgstr "ویدیو"
+
+msgid "x"
+msgstr "x"
+
+msgid "{1}   ·   Enter to open"
+msgstr "{1}   ·   Enter برای باز کردن"
+
+msgid "{1} What should we do with it?"
+msgstr "{1} با آن چه کنیم؟"
+
+msgid "{1} cannot be stored in .{2} without re-encoding."
+msgstr "{1} بدون کدگذاری دوباره در .{2} ذخیره نمی‌شود."
+
+msgid "{1} files"
+msgstr "{1} فایل"
+
+msgid "{1} files done"
+msgstr "{1} فایل انجام شد"
+
+msgid "{1} files. Whatever you pick runs on each of them."
+msgstr "{1} فایل. هر چه انتخاب کنید روی تک‌تک آن‌ها اجرا می‌شود."
+
+msgid "{1} is damaged ({2}). Please try again."
+msgstr "{1} خراب است ({2}). لطفاً دوباره امتحان کنید."
+
+msgid "{1} is ready. You won't need to do this again."
+msgstr "{1} آماده است. دیگر لازم نیست این کار را تکرار کنید."
+
+msgid "{1} is required."
+msgstr "{1} لازم است."
+
+msgid "{1} will be re-encoded for .{2}."
+msgstr "{1} برای .{2} دوباره کدگذاری می‌شود."
+
+msgid "{1} · on this computer"
+msgstr "{1} · روی این رایانه"
+
+msgid "{1} — change anything, then run it."
+msgstr "{1} — هر چیزی را عوض کنید، بعد اجرا کنید."
+
+msgid "{1} → {2} · {3}s"
+msgstr "{1} ← {2} · {3} ثانیه"
+
+msgid "A file was not found. Check the input path, and that the output folder exists."
+msgstr "فایلی پیدا نشد. مسیر ورودی را بررسی کنید و اینکه پوشهٔ خروجی وجود دارد."
+
+msgid "The output cannot be written. Choose another folder or close programs using the file."
+msgstr "خروجی نوشته نمی‌شود. پوشهٔ دیگری انتخاب کنید یا برنامه‌هایی را که از فایل استفاده می‌کنند ببندید."
+
+msgid "The input is damaged or is not a media file. Try remuxing it, or a repair tool."
+msgstr "ورودی خراب است یا فایل رسانه نیست. آن را دوباره remux کنید یا از ابزار تعمیر استفاده کنید."
+
+msgid "This FFmpeg build does not include that encoder. Pick another codec."
+msgstr "این نسخهٔ FFmpeg آن رمزگذار را ندارد. کدک دیگری انتخاب کنید."
+
+msgid "The codec is not allowed in this container. Change the output extension (e.g. .mkv) or re-encode."
+msgstr "این کدک در این قالب مجاز نیست. پسوند خروجی را عوض کنید (مثلاً .mkv) یا دوباره کدگذاری کنید."
+
+msgid "The encoder needs even dimensions. Use a width/height that is a multiple of 2 (e.g. -2 in scale)."
+msgstr "رمزگذار به ابعاد زوج نیاز دارد. عرض/ارتفاعی که مضرب ۲ باشد بگذارید (مثلاً -2 در scale)."
+
+msgid "The encoder rejected its settings (dimensions, pixel format, bitrate or sample rate)."
+msgstr "رمزگذار تنظیمات را نپذیرفت (ابعاد، قالب پیکسل، بیت‌ریت یا نرخ نمونه‌برداری)."
+
+msgid "The output has no known extension. Add one such as .mp4, .mkv or .mp3."
+msgstr "خروجی پسوند شناخته‌شده‌ای ندارد. پسوندی مثل .mp4، .mkv یا .mp3 اضافه کنید."
+
+msgid "A requested stream does not exist in the input (e.g. no audio track)."
+msgstr "جریان درخواستی در ورودی وجود ندارد (مثلاً ترک صدا ندارد)."
+
+msgid "A filter parameter has an invalid value."
+msgstr "یکی از پارامترهای فیلتر مقدار نامعتبر دارد."
+
+msgid "The disk is full."
+msgstr "دیسک پر است."
+
+msgid "Convert a file to another container (MP4, MKV, MOV, WebM, AVI, TS). Streams are copied when the new format supports them, otherwise re-encoded."
+msgstr "تبدیل فایل به قالب دیگر (MP4، MKV، MOV، WebM، AVI، TS). اگر قالب جدید پشتیبانی کند جریان‌ها کپی می‌شوند، وگرنه دوباره کدگذاری می‌شوند."
+
+msgid "Fix a sideways or mirrored video."
+msgstr "اصلاح ویدیوی خوابیده یا قرینه."
+
+msgid "Keep one time range of a video or audio file. Fast mode cuts without re-encoding; frame-accurate mode re-encodes for an exact start."
+msgstr "یک بازهٔ زمانی از فایل ویدیو یا صدا را نگه دارید. حالت سریع بدون کدگذاری دوباره می‌برد؛ حالت دقیق برای شروع کاملاً دقیق دوباره کدگذاری می‌کند."
+
+msgid "Make a video smaller by re-encoding it with H.264/H.265 and optionally lowering its resolution."
+msgstr "با کدگذاری دوبارهٔ H.264/H.265 و در صورت نیاز کاهش وضوح، حجم ویدیو را کم کنید."
+
+msgid "Make quiet or uneven audio a consistent, standard loudness. Video is copied untouched."
+msgstr "صدای کم یا ناهموار را به بلندی یکنواخت و استاندارد برسانید. ویدیو دست‌نخورده کپی می‌شود."
+
+msgid "Remove the audio track. The video is copied without quality loss."
+msgstr "ترک صدا را حذف کنید. ویدیو بدون افت کیفیت کپی می‌شود."
+
+msgid "Save one moment of a video as a full-quality picture."
+msgstr "یک لحظه از ویدیو را به‌صورت تصویر با کیفیت کامل ذخیره کنید."
+
+msgid "Save the audio of a video (or audio) file as MP3, AAC, Opus, FLAC, WAV, or without re-encoding."
+msgstr "صدای یک فایل ویدیو (یا صدا) را به‌صورت MP3، AAC، Opus، FLAC، WAV یا بدون کدگذاری دوباره ذخیره کنید."
+
+msgid "Speed a video up or slow it down, with natural-sounding audio."
+msgstr "ویدیو را تندتر یا کندتر کنید، با صدایی طبیعی."
+
+msgid "Turn a few seconds of video into a looping GIF with a tuned color palette."
+msgstr "چند ثانیه ویدیو را به GIF تکرارشونده با پالت رنگ بهینه تبدیل کنید."
+
+msgid "Constant rate factor; overrides Quality. Lower is better quality and bigger"
+msgstr "ضریب نرخ ثابت؛ روی کیفیت اولویت دارد. عدد کمتر یعنی کیفیت بهتر و حجم بیشتر"
+
+msgid "Copying is lossless and fast; re-encoding is needed when the format does not support a codec"
+msgstr "کپی بدون افت و سریع است؛ وقتی قالب از کدک پشتیبانی نکند کدگذاری دوباره لازم است"
+
+msgid "End of the part to keep; empty means the end of the file"
+msgstr "پایان بخشی که نگه داشته می‌شود؛ خالی یعنی تا انتهای فایل"
+
+msgid "Fast copies the streams and starts at the keyframe before Start; accurate re-encodes for an exact cut"
+msgstr "سریع جریان‌ها را کپی می‌کند و از کلیدفریم قبل از شروع آغاز می‌کند؛ دقیق برای برش کاملاً دقیق دوباره کدگذاری می‌کند"
+
+msgid "How loud the result should sound"
+msgstr "نتیجه چقدر بلند باشد"
+
+msgid "Keep GIFs short: a few seconds"
+msgstr "GIFها را کوتاه نگه دارید: چند ثانیه"
+
+msgid "Maximum height; the video is only ever scaled down"
+msgstr "بیشینهٔ ارتفاع؛ ویدیو فقط کوچک می‌شود"
+
+msgid "Pitch stays natural"
+msgstr "زیر و بمی صدا طبیعی می‌ماند"
+
+msgid "Slower presets give smaller files at the same quality"
+msgstr "پیش‌تنظیم‌های کندتر با همان کیفیت فایل کوچک‌تری می‌دهند"
+
+msgid "Source media file"
+msgstr "فایل رسانهٔ مبدأ"
+
+msgid "Start of the part to keep"
+msgstr "شروع بخشی که نگه داشته می‌شود"
+
+msgid "The frame to save"
+msgstr "فریمی که ذخیره می‌شود"
+
+msgid "Trade-off between visual quality and file size"
+msgstr "مصالحه بین کیفیت تصویر و حجم فایل"
+
+msgid "Used by MP3, AAC and Opus"
+msgstr "برای MP3، AAC و Opus استفاده می‌شود"
+
+msgid "Where to write the result; suggested automatically from the input"
+msgstr "محل ذخیرهٔ نتیجه؛ به‌طور خودکار از روی ورودی پیشنهاد می‌شود"
+
+msgid "Audio"
+msgstr "صدا"
+
+msgid "Bitrate"
+msgstr "بیت‌ریت"
+
+msgid "CRF"
+msgstr "CRF"
+
+msgid "Cut mode"
+msgstr "حالت برش"
+
+msgid "Encoder speed"
+msgstr "سرعت رمزگذار"
+
+msgid "Flip"
+msgstr "قرینه"
+
+msgid "Format"
+msgstr "قالب"
+
+msgid "Input file"
+msgstr "فایل ورودی"
+
+msgid "Keep audio"
+msgstr "نگه داشتن صدا"
+
+msgid "Keep sound"
+msgstr "نگه داشتن صدا"
+
+msgid "Loop forever"
+msgstr "تکرار بی‌پایان"
+
+msgid "Method"
+msgstr "روش"
+
+msgid "Moment"
+msgstr "لحظه"
+
+msgid "Output file"
+msgstr "فایل خروجی"
+
+msgid "Quality"
+msgstr "کیفیت"
+
+msgid "Resolution"
+msgstr "وضوح"
+
+msgid "Rotate"
+msgstr "چرخش"
+
+msgid "Size"
+msgstr "اندازه"
+
+msgid "Smoothness"
+msgstr "روانی"
+
+msgid "Speed"
+msgstr "سرعت"
+
+msgid "Target"
+msgstr "هدف"
+
+msgid "Video codec"
+msgstr "کدک ویدیو"
+
+msgid "Width"
+msgstr "عرض"
+
+msgid "0.25×"
+msgstr "0.25×"
+
+msgid "0.5×"
+msgstr "0.5×"
+
+msgid "0.75×"
+msgstr "0.75×"
+
+msgid "1.25×"
+msgstr "1.25×"
+
+msgid "1.5×"
+msgstr "1.5×"
+
+msgid "10 fps"
+msgstr "10 فریم بر ثانیه"
+
+msgid "1080p"
+msgstr "1080p"
+
+msgid "128 kbps"
+msgstr "128 kbps"
+
+msgid "1280 wide"
+msgstr "عرض 1280"
+
+msgid "1440p"
+msgstr "1440p"
+
+msgid "15 fps"
+msgstr "15 فریم بر ثانیه"
+
+msgid "180°"
+msgstr "180°"
+
+msgid "192 kbps"
+msgstr "192 kbps"
+
+msgid "1920 wide"
+msgstr "عرض 1920"
+
+msgid "24 fps"
+msgstr "24 فریم بر ثانیه"
+
+msgid "256 kbps"
+msgstr "256 kbps"
+
+msgid "2×"
+msgstr "2×"
+
+msgid "320 kbps"
+msgstr "320 kbps"
+
+msgid "320 px"
+msgstr "320 پیکسل"
+
+msgid "360p"
+msgstr "360p"
+
+msgid "480 px"
+msgstr "480 پیکسل"
+
+msgid "480p"
+msgstr "480p"
+
+msgid "4K (2160p)"
+msgstr "4K (2160p)"
+
+msgid "4×"
+msgstr "4×"
+
+msgid "640 px"
+msgstr "640 پیکسل"
+
+msgid "640 wide"
+msgstr "عرض 640"
+
+msgid "720p"
+msgstr "720p"
+
+msgid "800 px"
+msgstr "800 پیکسل"
+
+msgid "96 kbps"
+msgstr "96 kbps"
+
+msgid "AAC (.m4a)"
+msgstr "AAC (.m4a)"
+
+msgid "AAC 128 kbps"
+msgstr "AAC 128 kbps"
+
+msgid "AAC 192 kbps"
+msgstr "AAC 192 kbps"
+
+msgid "AAC 64 kbps"
+msgstr "AAC 64 kbps"
+
+msgid "AAC 96 kbps"
+msgstr "AAC 96 kbps"
+
+msgid "AVI"
+msgstr "AVI"
+
+msgid "Always re-encode"
+msgstr "همیشه دوباره کدگذاری شود"
+
+msgid "Balanced"
+msgstr "متعادل"
+
+msgid "Broadcast (−23 LUFS)"
+msgstr "پخش تلویزیونی (−23 LUFS)"
+
+msgid "FLAC (lossless)"
+msgstr "FLAC (بدون افت)"
+
+msgid "Fast"
+msgstr "سریع"
+
+msgid "Fast (no re-encode)"
+msgstr "سریع (بدون کدگذاری دوباره)"
+
+msgid "Faster"
+msgstr "سریع‌تر"
+
+msgid "Frame-accurate (re-encode)"
+msgstr "دقیق تا سطح فریم (کدگذاری دوباره)"
+
+msgid "H.264 (plays everywhere)"
+msgstr "H.264 (همه‌جا پخش می‌شود)"
+
+msgid "H.265 / HEVC (smaller)"
+msgstr "H.265 / HEVC (کوچک‌تر)"
+
+msgid "High quality"
+msgstr "کیفیت بالا"
+
+msgid "JPEG (smaller)"
+msgstr "JPEG (کوچک‌تر)"
+
+msgid "Keep original"
+msgstr "همان اصلی بماند"
+
+msgid "Left 90°"
+msgstr "چپ 90°"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "MP4"
+msgstr "MP4"
+
+msgid "MPEG-TS"
+msgstr "MPEG-TS"
+
+msgid "Matroska (MKV)"
+msgstr "Matroska (MKV)"
+
+msgid "Medium"
+msgstr "متوسط"
+
+msgid "Mirror"
+msgstr "قرینه"
+
+msgid "None"
+msgstr "هیچ"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "Original"
+msgstr "اصلی"
+
+msgid "Original codec (no re-encode)"
+msgstr "کدک اصلی (بدون کدگذاری دوباره)"
+
+msgid "PNG (lossless)"
+msgstr "PNG (بدون افت)"
+
+msgid "Podcast (−16 LUFS)"
+msgstr "پادکست (−16 LUFS)"
+
+msgid "QuickTime (MOV)"
+msgstr "QuickTime (MOV)"
+
+msgid "Remux only (never re-encode)"
+msgstr "فقط remux (هرگز کدگذاری دوباره نشود)"
+
+msgid "Right 90°"
+msgstr "راست 90°"
+
+msgid "Slow (smaller)"
+msgstr "کند (کوچک‌تر)"
+
+msgid "Small file"
+msgstr "فایل کوچک"
+
+msgid "Smallest file"
+msgstr "کوچک‌ترین فایل"
+
+msgid "Smart (copy when possible)"
+msgstr "هوشمند (در صورت امکان کپی شود)"
+
+msgid "Streaming (−14 LUFS)"
+msgstr "پخش آنلاین (−14 LUFS)"
+
+msgid "Ultrafast"
+msgstr "فوق‌سریع"
+
+msgid "Upside down"
+msgstr "وارونه"
+
+msgid "Very fast"
+msgstr "خیلی سریع"
+
+msgid "Very slow (smallest)"
+msgstr "خیلی کند (کوچک‌ترین)"
+
+msgid "WAV (uncompressed)"
+msgstr "WAV (فشرده‌نشده)"
+
+msgid "WebM"
+msgstr "WebM"
+
+msgid "Audio Extractor"
+msgstr "استخراج صدا"
+
+msgid "Change speed"
+msgstr "تغییر سرعت"
+
+msgid "Compressor"
+msgstr "فشرده‌ساز"
+
+msgid "Even out loudness"
+msgstr "یکسان‌سازی بلندی صدا"
+
+msgid "Format Converter"
+msgstr "مبدل قالب"
+
+msgid "Make a GIF"
+msgstr "ساخت GIF"
+
+msgid "Rotate and flip"
+msgstr "چرخش و قرینه"
+
+msgid "Save a frame"
+msgstr "ذخیرهٔ یک فریم"
+
+msgid "Video Cutter"
+msgstr "برش ویدیو"
+
+msgid "720p, balanced quality: small enough for chat apps"
+msgstr "720p با کیفیت متعادل: به‌اندازهٔ کافی کوچک برای پیام‌رسان‌ها"
+
+msgid "A few looping seconds"
+msgstr "چند ثانیهٔ تکرارشونده"
+
+msgid "A {1} video{2}{3}."
+msgstr "یک ویدیوی {1}{2}{3}."
+
+msgid "An audio file{1}{2}."
+msgstr "یک فایل صوتی{1}{2}."
+
+msgid "Compress"
+msgstr "فشرده‌سازی"
+
+msgid "Convert format"
+msgstr "تبدیل قالب"
+
+msgid "Convert to MP3"
+msgstr "تبدیل به MP3"
+
+msgid "Convert to MP4"
+msgstr "تبدیل به MP4"
+
+msgid "Convert to WAV"
+msgstr "تبدیل به WAV"
+
+msgid "Cut a part"
+msgstr "برش یک بخش"
+
+msgid "Dictation runs entirely on your computer. It needs a one-time {1} MB speech model from {2}."
+msgstr "دیکته کاملاً روی رایانهٔ شما اجرا می‌شود. فقط یک بار به مدل گفتار {1} مگابایتی از {2} نیاز دارد."
+
+msgid "Extract audio"
+msgstr "استخراج صدا"
+
+msgid "Keep only the range you choose"
+msgstr "فقط بازه‌ای را که انتخاب می‌کنید نگه دارید"
+
+msgid "Keep only the range you choose, instantly"
+msgstr "فقط بازه‌ای را که انتخاب می‌کنید نگه دارید، فوری"
+
+msgid "Lossless FLAC"
+msgstr "FLAC بدون افت"
+
+msgid "MKV, MOV, WebM, AVI or TS"
+msgstr "MKV، MOV، WebM، AVI یا TS"
+
+msgid "Make it shareable"
+msgstr "قابل‌اشتراک‌گذاری کن"
+
+msgid "One moment as a full-quality picture"
+msgstr "یک لحظه به‌صورت تصویر با کیفیت کامل"
+
+msgid "One thing first: FFmpeg isn't installed. I can get {1} for you ({2}, from {3}). It's a one-time step."
+msgstr "اول یک نکته: FFmpeg نصب نیست. می‌توانم {1} را برایتان بگیرم ({2}، از {3}). این فقط یک بار لازم است."
+
+msgid "Plays everywhere; copies streams when it can"
+msgstr "همه‌جا پخش می‌شود؛ در صورت امکان جریان‌ها را کپی می‌کند"
+
+msgid "Podcast-standard volume"
+msgstr "بلندی استاندارد پادکست"
+
+msgid "Same resolution, much smaller file"
+msgstr "همان وضوح، فایل بسیار کوچک‌تر"
+
+msgid "Save the sound as MP3"
+msgstr "صدا را به‌صورت MP3 ذخیره کنید"
+
+msgid "Smaller than WAV, same quality"
+msgstr "کوچک‌تر از WAV با همان کیفیت"
+
+msgid "The most compatible audio format"
+msgstr "سازگارترین قالب صدا"
+
+msgid "Uncompressed, for editing"
+msgstr "فشرده‌نشده، برای ویرایش"
+
+msgid "{1} earlier messages{2}"
+msgstr "{1} پیام قبلی{2}"
+
+msgid "{1} is filtered, so it cannot be stream-copied; it will be re-encoded"
+msgstr "{1} فیلتر شده است، پس کپی مستقیم ممکن نیست؛ دوباره کدگذاری می‌شود"
+
+msgid "Understands the most · about 3 GB of RAM"
+msgstr "بیشترین درک · حدود 3 گیگابایت حافظه"
+
+msgid "Lighter · fine for everyday requests"
+msgstr "سبک‌تر · برای درخواست‌های روزمره خوب است"
+
+msgid "Experimental · smallest, but often wrong until it's trained for ffmpeg-aui"
+msgstr "آزمایشی · کوچک‌ترین، ولی تا وقتی برای ffmpeg-aui آموزش نبیند اغلب اشتباه می‌کند"
+
+msgid "no widget named `{0}`. Run `ffmpeg-aui widgets` to see the list, or use filter.<name> for any FFmpeg filter"
+msgstr "ابزاری به نام `{0}` وجود ندارد. با `ffmpeg-aui widgets` فهرست را ببینید یا برای هر فیلتر FFmpeg از filter.<name> استفاده کنید"
+
+msgid ", {1}"
+msgstr "، {1}"

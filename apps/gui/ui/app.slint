@@ -2,15 +2,27 @@
 // One surface: a conversation, a composer, and the active widget. Small widgets live
 // inside the conversation; big ones take the stage. Every widget is drawn from data
 // (rows of controls), so the app can change it while the user watches.
+//
+// Languages: every string is wrapped in @tr() and translated from lang/<code>/. Slint has
+// no automatic right-to-left layout, so rows are mirrored by hand with `L10n.rtl`: pieces
+// are separate components and a row lists them in the opposite order for RTL. Anything
+// that is about media time (the timeline) stays left to right.
 
 import {
-    MaterialWindow, MaterialPalette, MaterialSchemes, MaterialScheme, TextField, SegmentedButton,
-    DropDownMenu, MenuItem, Switch, Slider, FilledButton, OutlineButton, TextButton, IconButton,
+    MaterialWindow, MaterialPalette, MaterialSchemes, MaterialScheme, SegmentedButton,
+    MenuItem, Switch, Slider, FilledButton, OutlineButton, TextButton, IconButton,
     FilledIconButton, LinearProgressIndicator, ScrollView, ActionChip
 } from "@material/material.slint";
 import { SegmentedItem } from "@material/ui/components/segmented_button.slint";
+import "./fonts/Vazirmatn-Regular.ttf";
+import "./fonts/Vazirmatn-SemiBold.ttf";
 
 export { MaterialPalette, MaterialSchemes, MaterialScheme, SegmentedItem, MenuItem }
+
+export global L10n {
+    in-out property <bool> rtl: false;
+    out property <TextHorizontalAlignment> text-align: root.rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+}
 
 export global Icons {
     out property <image> logo: @image-url("icons/logo.svg");
@@ -101,6 +113,7 @@ export struct Ctl {
     index: int,
     seg: [SegmentedItem],
     menu: [MenuItem],
+    vals: [string],     // option values, in the order shown (labels are translated)
     issue: string,
     live: bool,
 }
@@ -113,35 +126,82 @@ export struct Tool { id: string, label: string, sub: string, icon: string }
 
 export struct ModelRow { label: string, note: string, status: string, ready: bool }
 
+// ------------------------------------------------------------------ basics
+
+// Text that follows the interface direction.
+component AText inherits Text {
+    horizontal-alignment: L10n.text-align;
+}
+
 // ------------------------------------------------------------------ controls
 
-component Field {
+component AField {
     in property <string> label;
     in property <string> value;
     in property <string> hint;
     in property <bool> error;
     in property <bool> file;
+    in property <bool> password;
     callback edited(string);
     callback browse();
+    horizontal-stretch: 1;
 
-    init => { tf.text = root.value; }
+    init => { ti.text = root.value; }
     changed value => {
-        if !tf.has-focus { tf.text = root.value; }
+        if !ti.has-focus { ti.text = root.value; }
     }
 
-    HorizontalLayout {
-        spacing: 8px;
-        tf := TextField {
-            horizontal-stretch: 1;
-            label: root.label;
-            supporting-text: root.hint;
-            has-error: root.error;
-            edited(t) => { root.edited(t); }
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 8px;
+            if L10n.rtl && root.file: VerticalLayout {
+                alignment: start;
+                padding-top: 4px;
+                OutlineButton { text: @tr("Browse"); clicked => { root.browse(); } }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 56px;
+                border-radius: 10px;
+                background: MaterialPalette.surface-container-highest;
+                border-width: ti.has-focus ? 2px : 1px;
+                border-color: root.error ? MaterialPalette.error : (ti.has-focus ? MaterialPalette.primary : MaterialPalette.outline-variant);
+                AText {
+                    x: 14px;
+                    y: 8px;
+                    width: parent.width - 28px;
+                    text: root.label;
+                    font-size: 11px;
+                    color: root.error ? MaterialPalette.error : (ti.has-focus ? MaterialPalette.primary : MaterialPalette.on-surface-variant);
+                    overflow: elide;
+                }
+                ti := TextInput {
+                    x: 14px;
+                    y: 24px;
+                    width: parent.width - 28px;
+                    height: 26px;
+                    font-size: 14px;
+                    color: MaterialPalette.on-surface;
+                    horizontal-alignment: L10n.text-align;
+                    vertical-alignment: center;
+                    single-line: true;
+                    input-type: root.password ? InputType.password : InputType.text;
+                    selection-background-color: MaterialPalette.primary.with-alpha(0.4);
+                    edited => { root.edited(self.text); }
+                }
+            }
+            if !L10n.rtl && root.file: VerticalLayout {
+                alignment: start;
+                padding-top: 4px;
+                OutlineButton { text: @tr("Browse"); clicked => { root.browse(); } }
+            }
         }
-        if root.file: VerticalLayout {
-            alignment: start;
-            padding-top: 8px;
-            OutlineButton { text: "Browse"; clicked => { root.browse(); } }
+        if root.hint != "": AText {
+            text: root.hint;
+            color: root.error ? MaterialPalette.error : MaterialPalette.on-surface-variant;
+            font-size: 12px;
+            wrap: word-wrap;
         }
     }
 }
@@ -157,7 +217,7 @@ component Seg {
 
     VerticalLayout {
         spacing: 6px;
-        Text { text: root.label; color: MaterialPalette.on-surface-variant; font-size: 12px; }
+        AText { text: root.label; color: MaterialPalette.on-surface-variant; font-size: 12px; }
         sb := SegmentedButton {
             items: root.items;
             index-changed(i) => { root.picked(i); }
@@ -165,22 +225,95 @@ component Seg {
     }
 }
 
-component Drop {
+// A choice list: our own, so the text follows the interface direction.
+component ADrop {
     in property <string> label;
     in property <[MenuItem]> items;
     in property <int> index;
     callback picked(int);
-
-    init => { dd.current-index = root.index; }
-    changed index => { dd.current-index = root.index; }
-
     min-width: 200px;
     horizontal-stretch: 1;
-    dd := DropDownMenu {
-        width: 100%;
-        label: root.label;
-        items: root.items;
-        selected(i) => { root.picked(i); }
+
+    VerticalLayout {
+        Rectangle {
+            height: 56px;
+            border-radius: 10px;
+            background: drop-ta.has-hover ? MaterialPalette.surface-container-highest : MaterialPalette.surface-container-high;
+            border-width: 1px;
+            border-color: MaterialPalette.outline-variant;
+            AText {
+                x: 14px;
+                y: 8px;
+                width: parent.width - 28px;
+                text: root.label;
+                font-size: 11px;
+                color: MaterialPalette.on-surface-variant;
+                overflow: elide;
+            }
+            AText {
+                x: L10n.rtl ? 40px : 14px;
+                y: 24px;
+                width: parent.width - 54px;
+                height: 26px;
+                text: root.items[root.index].text;
+                font-size: 14px;
+                vertical-alignment: center;
+                color: MaterialPalette.on-surface;
+                overflow: elide;
+            }
+            Image {
+                source: Icons.up;
+                transform-rotation: 180deg;
+                colorize: MaterialPalette.on-surface-variant;
+                width: 16px;
+                height: 16px;
+                x: L10n.rtl ? 14px : parent.width - 30px;
+                y: (parent.height - 16px) / 2;
+            }
+            drop-ta := TouchArea { mouse-cursor: pointer; clicked => { pop.show(); } }
+            pop := PopupWindow {
+                x: 0px;
+                y: parent.height + 4px;
+                width: parent.width;
+                close-policy: close-on-click-outside;
+                Rectangle {
+                    border-radius: 12px;
+                    background: MaterialPalette.surface-container-high;
+                    border-width: 1px;
+                    border-color: MaterialPalette.outline-variant;
+                    VerticalLayout {
+                        padding: 6px;
+                        spacing: 2px;
+                        for it[i] in root.items: Rectangle {
+                            height: 40px;
+                            border-radius: 8px;
+                            background: item-ta.has-hover ? MaterialPalette.primary.with-alpha(0.14) : (i == root.index ? MaterialPalette.primary.with-alpha(0.08) : transparent);
+                            AText {
+                                x: 12px;
+                                width: parent.width - 24px;
+                                height: parent.height;
+                                text: it.text;
+                                vertical-alignment: center;
+                                font-size: 14px;
+                                color: MaterialPalette.on-surface;
+                            }
+                            item-ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); pop.close(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component LabelCol {
+    in property <string> label;
+    in property <string> hint;
+    horizontal-stretch: 1;
+    VerticalLayout {
+        alignment: center;
+        AText { text: root.label; color: MaterialPalette.on-surface; font-size: 14px; }
+        if root.hint != "": AText { text: root.hint; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
     }
 }
 
@@ -195,19 +328,16 @@ component Toggle {
 
     HorizontalLayout {
         spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text { text: root.label; color: MaterialPalette.on-surface; font-size: 14px; }
-            if root.hint != "": Text { text: root.hint; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
-        }
+        if !L10n.rtl: LabelCol { label: root.label; hint: root.hint; }
         VerticalLayout {
             alignment: center;
             sw := Switch { checked-state-changed(v) => { root.toggled(v); } }
         }
+        if L10n.rtl: LabelCol { label: root.label; hint: root.hint; }
     }
 }
 
+// The timeline always runs left to right, in every language: it is a time axis.
 component Timeline {
     in property <string> start-id;
     in property <string> end-id;
@@ -257,7 +387,7 @@ component Timeline {
         }
         HorizontalLayout {
             spacing: 8px;
-            Text { text: "Start"; width: 40px; vertical-alignment: center; color: MaterialPalette.on-surface-variant; font-size: 12px; }
+            Text { text: @tr("Start"); width: 44px; vertical-alignment: center; color: MaterialPalette.on-surface-variant; font-size: 12px; }
             s1 := Slider {
                 horizontal-stretch: 1;
                 minimum: 0;
@@ -267,7 +397,7 @@ component Timeline {
         }
         HorizontalLayout {
             spacing: 8px;
-            Text { text: "End"; width: 40px; vertical-alignment: center; color: MaterialPalette.on-surface-variant; font-size: 12px; }
+            Text { text: @tr("End"); width: 44px; vertical-alignment: center; color: MaterialPalette.on-surface-variant; font-size: 12px; }
             s2 := Slider {
                 horizontal-stretch: 1;
                 minimum: 0;
@@ -275,6 +405,15 @@ component Timeline {
                 value-changed(v) => { root.moved(root.end-id, v); }
             }
         }
+    }
+}
+
+component LiveNote {
+    HorizontalLayout {
+        spacing: 6px;
+        if !L10n.rtl: Image { source: Icons.sparkle; colorize: MaterialPalette.primary; width: 13px; height: 13px; y: 2px; }
+        AText { text: @tr("Changed from your request"); color: MaterialPalette.primary; font-size: 11px; horizontal-stretch: 1; }
+        if L10n.rtl: Image { source: Icons.sparkle; colorize: MaterialPalette.primary; width: 13px; height: 13px; y: 2px; }
     }
 }
 
@@ -297,14 +436,14 @@ component CtlView {
             padding: root.c.live ? 8px : 0px;
             spacing: 4px;
             alignment: start;
-            if root.c.kind == "section": Text {
+            if root.c.kind == "section": AText {
                 text: root.c.label;
                 color: MaterialPalette.on-surface-variant;
                 font-size: 11px;
                 font-weight: 700;
-                letter-spacing: 1.2px;
+                letter-spacing: L10n.rtl ? 0px : 1.2px;
             }
-            if root.c.kind == "text" || root.c.kind == "file": Field {
+            if root.c.kind == "text" || root.c.kind == "file": AField {
                 label: root.c.label;
                 value: root.c.value;
                 hint: root.c.issue != "" ? root.c.issue : root.c.hint;
@@ -317,13 +456,13 @@ component CtlView {
                 label: root.c.label;
                 items: root.c.seg;
                 index: root.c.index;
-                picked(i) => { root.changed(root.c.id, root.c.seg[i].text); }
+                picked(i) => { root.changed(root.c.id, root.c.vals[i]); }
             }
-            if root.c.kind == "dropdown": Drop {
+            if root.c.kind == "dropdown": ADrop {
                 label: root.c.label;
                 items: root.c.menu;
                 index: root.c.index;
-                picked(i) => { root.changed(root.c.id, root.c.menu[i].text); }
+                picked(i) => { root.changed(root.c.id, root.c.vals[i]); }
             }
             if root.c.kind == "bool": Toggle {
                 label: root.c.label;
@@ -340,23 +479,20 @@ component CtlView {
                 range-text: root.range-text;
                 moved(id, v) => { root.changed-num(id, v); }
             }
-            if root.c.issue != "" && root.c.kind != "text" && root.c.kind != "file": Text {
+            if root.c.issue != "" && root.c.kind != "text" && root.c.kind != "file": AText {
                 text: root.c.issue;
                 color: MaterialPalette.error;
                 font-size: 12px;
                 wrap: word-wrap;
             }
-            if root.c.live: HorizontalLayout {
-                spacing: 6px;
-                Image { source: Icons.sparkle; colorize: MaterialPalette.primary; width: 13px; height: 13px; y: 2px; }
-                Text { text: "Changed from your request"; color: MaterialPalette.primary; font-size: 11px; }
-            }
+            if root.c.live: LiveNote { }
         }
     }
 }
 
 // ------------------------------------------------------------------ widget panel
 
+// The preview shows media, so it keeps the same layout in every language.
 component PreviewBox {
     in property <image> source;
     in property <bool> has-image;
@@ -366,7 +502,7 @@ component PreviewBox {
         background: #000000;
         clip: true;
         if root.has-image: Image { width: parent.width; height: parent.height; source: root.source; image-fit: contain; }
-        if !root.has-image: Text { text: "No preview"; color: MaterialPalette.on-surface-variant; }
+        if !root.has-image: Text { text: @tr("No preview"); color: MaterialPalette.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; }
         Rectangle {
             x: parent.width - self.width - 10px;
             y: 10px;
@@ -374,7 +510,180 @@ component PreviewBox {
             height: 36px;
             border-radius: 10px;
             background: #000000a0;
-            IconButton { icon: Icons.refresh; tooltip: "Refresh preview"; clicked => { root.refresh(); } }
+            IconButton { icon: Icons.refresh; tooltip: @tr("Refresh preview"); clicked => { root.refresh(); } }
+        }
+    }
+}
+
+component PanelIcon {
+    Rectangle {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: MaterialPalette.primary.with-alpha(0.16);
+        Image { source: Icons.sparkle; colorize: MaterialPalette.primary; width: 16px; height: 16px; }
+    }
+}
+
+component TitleBlock {
+    in property <string> title;
+    in property <string> summary;
+    horizontal-stretch: 1;
+    VerticalLayout {
+        alignment: center;
+        AText { text: root.title; color: MaterialPalette.on-surface; font-size: 18px; font-weight: 600; }
+        if root.summary != "": AText { text: root.summary; color: MaterialPalette.on-surface-variant; font-size: 12px; overflow: elide; }
+    }
+}
+
+component PanelButtons {
+    in property <bool> stage;
+    callback toggle-stage();
+    callback close();
+    HorizontalLayout {
+        spacing: 4px;
+        if !L10n.rtl: IconButton {
+            icon: root.stage ? Icons.collapse : Icons.expand;
+            tooltip: root.stage ? @tr("Back into the conversation") : @tr("Full height");
+            clicked => { root.toggle-stage(); }
+        }
+        IconButton { icon: Icons.close; tooltip: @tr("Close"); clicked => { root.close(); } }
+        if L10n.rtl: IconButton {
+            icon: root.stage ? Icons.collapse : Icons.expand;
+            tooltip: root.stage ? @tr("Back into the conversation") : @tr("Full height");
+            clicked => { root.toggle-stage(); }
+        }
+    }
+}
+
+component CtlRows {
+    in property <[Row]> rows;
+    in property <string> range-text;
+    callback changed(string, string);
+    callback changed-num(string, float);
+    callback browse(string);
+    VerticalLayout {
+        spacing: 12px;
+        alignment: start;
+        for r in root.rows: HorizontalLayout {
+            spacing: 12px;
+            vertical-stretch: 0;
+            for item in r.items: CtlView {
+                c: item;
+                range-text: root.range-text;
+                changed(a, b) => { root.changed(a, b); }
+                changed-num(a, b) => { root.changed-num(a, b); }
+                browse(a) => { root.browse(a); }
+            }
+        }
+    }
+}
+
+component StageMain {
+    in property <[Row]> left;
+    in property <image> preview;
+    in property <bool> has-preview;
+    in property <string> range-text;
+    callback changed(string, string);
+    callback changed-num(string, float);
+    callback browse(string);
+    callback refresh-preview();
+    horizontal-stretch: 2;
+    VerticalLayout {
+        spacing: 12px;
+        PreviewBox {
+            vertical-stretch: 1;
+            min-height: 120px;
+            source: root.preview;
+            has-image: root.has-preview;
+            refresh => { root.refresh-preview(); }
+        }
+        CtlRows {
+            rows: root.left;
+            range-text: root.range-text;
+            changed(a, b) => { root.changed(a, b); }
+            changed-num(a, b) => { root.changed-num(a, b); }
+            browse(a) => { root.browse(a); }
+        }
+    }
+}
+
+component RunButtons {
+    in property <bool> busy;
+    in property <string> run-label;
+    in property <bool> wide;
+    callback run();
+    callback cancel();
+    callback show-plan();
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: root.wide ? stretch : (L10n.rtl ? start : end);
+        if !L10n.rtl: IconButton { icon: Icons.terminal; tooltip: @tr("Show the FFmpeg command"); clicked => { root.show-plan(); } }
+        if L10n.rtl: FilledButton {
+            horizontal-stretch: root.wide ? 1 : 0;
+            text: root.busy ? @tr("Running…") : root.run-label;
+            icon: Icons.play;
+            enabled: !root.busy;
+            clicked => { root.run(); }
+        }
+        if root.busy: OutlineButton { text: @tr("Cancel"); clicked => { root.cancel(); } }
+        if !L10n.rtl: FilledButton {
+            horizontal-stretch: root.wide ? 1 : 0;
+            text: root.busy ? @tr("Running…") : root.run-label;
+            icon: Icons.play;
+            enabled: !root.busy;
+            clicked => { root.run(); }
+        }
+        if L10n.rtl: IconButton { icon: Icons.terminal; tooltip: @tr("Show the FFmpeg command"); clicked => { root.show-plan(); } }
+    }
+}
+
+component StageSide {
+    in property <[Row]> right;
+    in property <bool> busy;
+    in property <float> progress;
+    in property <string> status;
+    in property <string> range-text;
+    in property <string> run-label;
+    callback changed(string, string);
+    callback changed-num(string, float);
+    callback browse(string);
+    callback run();
+    callback cancel();
+    callback show-plan();
+    horizontal-stretch: 1;
+    min-width: 300px;
+    VerticalLayout {
+        spacing: 14px;
+        // settings scroll when the window is too short; Run stays visible below
+        settings-sv := ScrollView {
+            vertical-stretch: 1;
+            viewport-width: self.visible-width;
+            viewport-height: max(self.visible-height, settings-col.preferred-height);
+            settings-col := VerticalLayout {
+                width: settings-sv.visible-width - 12px;
+                alignment: start;
+                CtlRows {
+                    rows: root.right;
+                    range-text: root.range-text;
+                    changed(a, b) => { root.changed(a, b); }
+                    changed-num(a, b) => { root.changed-num(a, b); }
+                    browse(a) => { root.browse(a); }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            if root.busy: LinearProgressIndicator { progress: root.progress; }
+            if root.status != "": AText { text: root.status; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
+            RunButtons {
+                wide: true;
+                busy: root.busy;
+                run-label: root.run-label;
+                run => { root.run(); }
+                cancel => { root.cancel(); }
+                show-plan => { root.show-plan(); }
+            }
         }
     }
 }
@@ -392,7 +701,7 @@ component WidgetPanel {
     in property <float> progress;
     in property <string> status;
     in property <string> range-text;
-    in property <string> run-label: "Run";
+    in property <string> run-label: @tr("Run");
     callback changed(string, string);
     callback changed-num(string, float);
     callback browse(string);
@@ -417,97 +726,65 @@ component WidgetPanel {
             Rectangle {
                 z: 10;
                 HorizontalLayout {
-                spacing: 10px;
-                Rectangle {
-                    width: 34px;
-                    height: 34px;
-                    border-radius: 10px;
-                    background: MaterialPalette.primary.with-alpha(0.16);
-                    Image { source: Icons.sparkle; colorize: MaterialPalette.primary; width: 16px; height: 16px; }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    Text { text: root.title; color: MaterialPalette.on-surface; font-size: 18px; font-weight: 600; }
-                    if root.summary != "": Text { text: root.summary; color: MaterialPalette.on-surface-variant; font-size: 12px; overflow: elide; }
-                }
-                IconButton {
-                    icon: root.stage ? Icons.collapse : Icons.expand;
-                    tooltip: root.stage ? "Back into the conversation" : "Full height";
-                    clicked => { root.toggle-stage(); }
-                }
-                IconButton { icon: Icons.close; tooltip: "Close"; clicked => { root.close(); } }
+                    spacing: 10px;
+                    if !L10n.rtl: PanelIcon { }
+                    if L10n.rtl: PanelButtons { stage: root.stage; toggle-stage => { root.toggle-stage(); } close => { root.close(); } }
+                    TitleBlock { title: root.title; summary: root.summary; }
+                    if !L10n.rtl: PanelButtons { stage: root.stage; toggle-stage => { root.toggle-stage(); } close => { root.close(); } }
+                    if L10n.rtl: PanelIcon { }
                 }
             }
 
             if root.stage: HorizontalLayout {
                 spacing: 18px;
                 vertical-stretch: 1;
-                VerticalLayout {
-                    horizontal-stretch: 2;
-                    spacing: 12px;
-                    PreviewBox {
-                        vertical-stretch: 1;
-                        min-height: 120px;
-                        source: root.preview;
-                        has-image: root.has-preview;
-                        refresh => { root.refresh-preview(); }
-                    }
-                    for r in root.left: HorizontalLayout {
-                        spacing: 12px;
-                        vertical-stretch: 0;
-                        for item in r.items: CtlView {
-                            c: item;
-                            range-text: root.range-text;
-                            changed(a, b) => { root.changed(a, b); }
-                            changed-num(a, b) => { root.changed-num(a, b); }
-                            browse(a) => { root.browse(a); }
-                        }
-                    }
+                if !L10n.rtl: StageMain {
+                    left: root.left;
+                    preview: root.preview;
+                    has-preview: root.has-preview;
+                    range-text: root.range-text;
+                    changed(a, b) => { root.changed(a, b); }
+                    changed-num(a, b) => { root.changed-num(a, b); }
+                    browse(a) => { root.browse(a); }
+                    refresh-preview => { root.refresh-preview(); }
                 }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    min-width: 300px;
-                    spacing: 14px;
-                    // settings scroll when the window is too short; Run stays visible below
-                    settings-sv := ScrollView {
-                        vertical-stretch: 1;
-                        viewport-width: self.visible-width;
-                        viewport-height: max(self.visible-height, settings-col.preferred-height);
-                        settings-col := VerticalLayout {
-                            width: settings-sv.visible-width - 12px;
-                            spacing: 14px;
-                            alignment: start;
-                            for r in root.right: HorizontalLayout {
-                                spacing: 12px;
-                                vertical-stretch: 0;
-                                for item in r.items: CtlView {
-                                    c: item;
-                                    range-text: root.range-text;
-                                    changed(a, b) => { root.changed(a, b); }
-                                    changed-num(a, b) => { root.changed-num(a, b); }
-                                    browse(a) => { root.browse(a); }
-                                }
-                            }
-                        }
-                    }
-                    run-bar := VerticalLayout {
-                        spacing: 8px;
-                        if root.busy: LinearProgressIndicator { progress: root.progress; }
-                        if root.status != "": Text { text: root.status; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            FilledButton {
-                                horizontal-stretch: 1;
-                                text: root.busy ? "Running…" : root.run-label;
-                                icon: Icons.play;
-                                enabled: !root.busy;
-                                clicked => { root.run(); }
-                            }
-                            if root.busy: OutlineButton { text: "Cancel"; clicked => { root.cancel(); } }
-                            IconButton { icon: Icons.terminal; tooltip: "Show the FFmpeg command"; clicked => { root.show-plan(); } }
-                        }
-                    }
+                if L10n.rtl: StageSide {
+                    right: root.right;
+                    busy: root.busy;
+                    progress: root.progress;
+                    status: root.status;
+                    range-text: root.range-text;
+                    run-label: root.run-label;
+                    changed(a, b) => { root.changed(a, b); }
+                    changed-num(a, b) => { root.changed-num(a, b); }
+                    browse(a) => { root.browse(a); }
+                    run => { root.run(); }
+                    cancel => { root.cancel(); }
+                    show-plan => { root.show-plan(); }
+                }
+                if !L10n.rtl: StageSide {
+                    right: root.right;
+                    busy: root.busy;
+                    progress: root.progress;
+                    status: root.status;
+                    range-text: root.range-text;
+                    run-label: root.run-label;
+                    changed(a, b) => { root.changed(a, b); }
+                    changed-num(a, b) => { root.changed-num(a, b); }
+                    browse(a) => { root.browse(a); }
+                    run => { root.run(); }
+                    cancel => { root.cancel(); }
+                    show-plan => { root.show-plan(); }
+                }
+                if L10n.rtl: StageMain {
+                    left: root.left;
+                    preview: root.preview;
+                    has-preview: root.has-preview;
+                    range-text: root.range-text;
+                    changed(a, b) => { root.changed(a, b); }
+                    changed-num(a, b) => { root.changed-num(a, b); }
+                    browse(a) => { root.browse(a); }
+                    refresh-preview => { root.refresh-preview(); }
                 }
             }
 
@@ -519,32 +796,24 @@ component WidgetPanel {
                     has-image: true;
                     refresh => { root.refresh-preview(); }
                 }
-                for r in root.left: HorizontalLayout {
-                    spacing: 12px;
-                    vertical-stretch: 0;
-                    for item in r.items: CtlView {
-                        c: item;
-                        range-text: root.range-text;
-                        changed(a, b) => { root.changed(a, b); }
-                        changed-num(a, b) => { root.changed-num(a, b); }
-                        browse(a) => { root.browse(a); }
-                    }
+                CtlRows {
+                    rows: root.left;
+                    range-text: root.range-text;
+                    changed(a, b) => { root.changed(a, b); }
+                    changed-num(a, b) => { root.changed-num(a, b); }
+                    browse(a) => { root.browse(a); }
                 }
                 VerticalLayout {
                     spacing: 8px;
                     if root.busy: LinearProgressIndicator { progress: root.progress; }
-                    if root.status != "": Text { text: root.status; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: end;
-                        IconButton { icon: Icons.terminal; tooltip: "Show the FFmpeg command"; clicked => { root.show-plan(); } }
-                        if root.busy: OutlineButton { text: "Cancel"; clicked => { root.cancel(); } }
-                        FilledButton {
-                            text: root.busy ? "Running…" : root.run-label;
-                            icon: Icons.play;
-                            enabled: !root.busy;
-                            clicked => { root.run(); }
-                        }
+                    if root.status != "": AText { text: root.status; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
+                    RunButtons {
+                        wide: false;
+                        busy: root.busy;
+                        run-label: root.run-label;
+                        run => { root.run(); }
+                        cancel => { root.cancel(); }
+                        show-plan => { root.show-plan(); }
                     }
                 }
             }
@@ -560,7 +829,7 @@ component ChipRow {
     vertical-stretch: 0;
     HorizontalLayout {
         spacing: 8px;
-        alignment: start;
+        alignment: L10n.rtl ? end : start;
         for ch in root.chips: ActionChip {
             text: ch.label;
             icon: Icons.by-name(ch.icon);
@@ -579,13 +848,27 @@ component Avatar {
     }
 }
 
+component FileThumb {
+    in property <image> thumb;
+    in property <bool> has-thumb;
+    Rectangle {
+        width: 104px;
+        height: 58px;
+        border-radius: 10px;
+        background: #000000;
+        clip: true;
+        if root.has-thumb: Image { width: parent.width; height: parent.height; source: root.thumb; image-fit: cover; }
+        if !root.has-thumb: Image { source: Icons.music; colorize: MaterialPalette.on-surface-variant; width: 22px; height: 22px; }
+    }
+}
+
 component MsgView {
     in property <Msg> m;
     callback chip(string);
 
     VerticalLayout {
         if root.m.kind == "user": HorizontalLayout {
-            alignment: end;
+            alignment: L10n.rtl ? start : end;
             Rectangle {
                 border-radius: 18px;
                 background: MaterialPalette.surface-container-high;
@@ -594,56 +877,52 @@ component MsgView {
                     padding-right: 16px;
                     padding-top: 10px;
                     padding-bottom: 10px;
-                    Text { text: root.m.text; color: MaterialPalette.on-surface; font-size: 15px; wrap: word-wrap; max-width: 560px; }
+                    AText { text: root.m.text; color: MaterialPalette.on-surface; font-size: 15px; wrap: word-wrap; max-width: 560px; }
                 }
             }
         }
         if root.m.kind == "file": HorizontalLayout {
-            alignment: end;
+            alignment: L10n.rtl ? start : end;
             Rectangle {
+                min-width: 104px + 16px + 12px + max(file-name.preferred-width, file-sub.preferred-width) + 20px;
                 border-radius: 18px;
                 background: MaterialPalette.surface-container;
                 border-width: 1px;
                 border-color: MaterialPalette.outline-variant;
                 HorizontalLayout {
                     padding: 8px;
-                    padding-right: 16px;
                     spacing: 12px;
-                    Rectangle {
-                        width: 104px;
-                        height: 58px;
-                        border-radius: 10px;
-                        background: #000000;
-                        clip: true;
-                        if root.m.has-thumb: Image { width: parent.width; height: parent.height; source: root.m.thumb; image-fit: cover; }
-                        if !root.m.has-thumb: Image { source: Icons.music; colorize: MaterialPalette.on-surface-variant; width: 22px; height: 22px; }
-                    }
+                    if !L10n.rtl: FileThumb { thumb: root.m.thumb; has-thumb: root.m.has-thumb; }
                     VerticalLayout {
                         alignment: center;
                         spacing: 3px;
-                        Text { text: root.m.text; color: MaterialPalette.on-surface; font-size: 14px; font-weight: 600; }
-                        Text { text: root.m.sub; color: MaterialPalette.on-surface-variant; font-family: Ui.mono; font-size: 12px; }
+                        padding-right: L10n.rtl ? 0px : 8px;
+                        padding-left: L10n.rtl ? 8px : 0px;
+                        min-width: max(file-name.preferred-width, file-sub.preferred-width) + 12px;
+                        file-name := AText { horizontal-alignment: left; text: root.m.text; color: MaterialPalette.on-surface; font-size: 14px; font-weight: 600; }
+                        file-sub := AText { horizontal-alignment: left; text: root.m.sub; color: MaterialPalette.on-surface-variant; font-family: Ui.mono; font-size: 12px; }
                     }
+                    if L10n.rtl: FileThumb { thumb: root.m.thumb; has-thumb: root.m.has-thumb; }
                 }
             }
         }
         if root.m.kind == "app": HorizontalLayout {
             spacing: 12px;
-            VerticalLayout { alignment: start; Avatar { } }
+            if !L10n.rtl: VerticalLayout { alignment: start; Avatar { } }
             VerticalLayout {
                 spacing: 10px;
                 horizontal-stretch: 1;
                 padding-top: 4px;
-                Text { text: root.m.text; color: MaterialPalette.on-surface; font-size: 15px; wrap: word-wrap; }
-                if root.m.sub != "": Text { text: root.m.sub; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
+                AText { text: root.m.text; color: MaterialPalette.on-surface; font-size: 15px; wrap: word-wrap; }
+                if root.m.sub != "": AText { text: root.m.sub; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
                 if root.m.chips.length > 0: ChipRow { chips: root.m.chips; chip(id) => { root.chip(id); } }
                 if root.m.chips2.length > 0: ChipRow { chips: root.m.chips2; chip(id) => { root.chip(id); } }
             }
+            if L10n.rtl: VerticalLayout { alignment: start; Avatar { } }
         }
         if root.m.kind == "result": HorizontalLayout {
             spacing: 12px;
-            alignment: start;
-            VerticalLayout { alignment: start; Avatar { } }
+            if !L10n.rtl: VerticalLayout { alignment: start; Avatar { } }
             Rectangle {
                 horizontal-stretch: 1;
                 max-width: 560px;
@@ -656,7 +935,7 @@ component MsgView {
                     spacing: 12px;
                     HorizontalLayout {
                         spacing: 12px;
-                        Rectangle {
+                        if !L10n.rtl: Rectangle {
                             width: 38px;
                             height: 38px;
                             border-radius: 11px;
@@ -666,13 +945,21 @@ component MsgView {
                         VerticalLayout {
                             alignment: center;
                             horizontal-stretch: 1;
-                            Text { text: root.m.text; color: MaterialPalette.on-surface; font-size: 15px; font-weight: 600; }
-                            Text { text: root.m.sub; color: MaterialPalette.on-surface-variant; font-family: Ui.mono; font-size: 12px; wrap: word-wrap; }
+                            AText { text: root.m.text; color: MaterialPalette.on-surface; font-size: 15px; font-weight: 600; }
+                            AText { text: root.m.sub; color: MaterialPalette.on-surface-variant; font-family: Ui.mono; font-size: 12px; wrap: word-wrap; }
+                        }
+                        if L10n.rtl: Rectangle {
+                            width: 38px;
+                            height: 38px;
+                            border-radius: 11px;
+                            background: Ui.success.with-alpha(0.16);
+                            Image { source: Icons.check; colorize: Ui.success; width: 18px; height: 18px; }
                         }
                     }
                     if root.m.chips.length > 0: ChipRow { chips: root.m.chips; chip(id) => { root.chip(id); } }
                 }
             }
+            if L10n.rtl: VerticalLayout { alignment: start; Avatar { } }
         }
         if root.m.kind == "note": Text {
             text: root.m.text;
@@ -735,8 +1022,8 @@ component Conversation {
                 spacing: 22px;
                 VerticalLayout {
                     spacing: 8px;
-                    Text { text: "What are we making?"; color: MaterialPalette.on-surface; font-size: 40px; font-weight: 700; horizontal-alignment: center; }
-                    Text { text: "Drop a file, then say it, type it, or tap a button."; color: MaterialPalette.on-surface-variant; font-size: 16px; horizontal-alignment: center; }
+                    Text { text: @tr("What are we making?"); color: MaterialPalette.on-surface; font-size: 40px; font-weight: 700; horizontal-alignment: center; }
+                    Text { text: @tr("Drop a file, then say it, type it, or tap a button."); color: MaterialPalette.on-surface-variant; font-size: 16px; horizontal-alignment: center; }
                 }
                 Rectangle {
                     height: 150px;
@@ -758,13 +1045,13 @@ component Conversation {
                                 Image { source: Icons.upload; colorize: MaterialPalette.primary; width: 24px; height: 24px; }
                             }
                         }
-                        Text { text: "Drop files anywhere in the window, or click to choose"; color: MaterialPalette.on-surface; font-size: 15px; horizontal-alignment: center; }
-                        Text { text: "Video, audio or images"; color: MaterialPalette.on-surface-variant; font-size: 12px; horizontal-alignment: center; }
+                        Text { text: @tr("Drop files anywhere in the window, or click to choose"); color: MaterialPalette.on-surface; font-size: 15px; horizontal-alignment: center; }
+                        Text { text: @tr("Video, audio or images"); color: MaterialPalette.on-surface-variant; font-size: 12px; horizontal-alignment: center; }
                     }
                 }
                 if root.recipes.length > 0: VerticalLayout {
                     spacing: 10px;
-                    Text { text: "Your buttons"; color: MaterialPalette.on-surface-variant; font-size: 12px; horizontal-alignment: center; }
+                    Text { text: @tr("Your buttons"); color: MaterialPalette.on-surface-variant; font-size: 12px; horizontal-alignment: center; }
                     HorizontalLayout {
                         alignment: center;
                         ChipRow { chips: root.recipes; chip(id) => { root.chip(id); } }
@@ -817,7 +1104,7 @@ component ToolCard {
         HorizontalLayout {
             padding: 12px;
             spacing: 12px;
-            Rectangle {
+            if !L10n.rtl: Rectangle {
                 width: 38px;
                 height: 38px;
                 y: (parent.height - 38px) / 2;
@@ -829,26 +1116,53 @@ component ToolCard {
                 alignment: center;
                 spacing: 2px;
                 horizontal-stretch: 1;
-                Text { text: root.tool.label; color: MaterialPalette.on-surface; font-size: 14px; font-weight: 600; }
-                Text { text: root.tool.sub; color: MaterialPalette.on-surface-variant; font-size: 12px; overflow: elide; }
+                AText { text: root.tool.label; color: MaterialPalette.on-surface; font-size: 14px; font-weight: 600; }
+                AText { text: root.tool.sub; color: MaterialPalette.on-surface-variant; font-size: 12px; overflow: elide; }
+            }
+            if L10n.rtl: Rectangle {
+                width: 38px;
+                height: 38px;
+                y: (parent.height - 38px) / 2;
+                border-radius: 11px;
+                background: MaterialPalette.primary.with-alpha(0.16);
+                Image { source: Icons.by-name(root.tool.icon); colorize: MaterialPalette.primary; width: 18px; height: 18px; }
             }
         }
         ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(root.tool.id); } }
     }
 }
 
-component KeyField {
-    in property <string> label;
-    in property <string> hint;
-    callback edited(string);
-    horizontal-stretch: 1;
+component RadioDot {
+    in property <bool> selected;
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        y: (parent.height - 18px) / 2;
+        border-radius: 9px;
+        border-width: 2px;
+        border-color: root.selected ? MaterialPalette.primary : MaterialPalette.outline;
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: root.selected ? MaterialPalette.primary : transparent;
+        }
+    }
+}
+
+component ModelAction {
+    in property <ModelRow> info;
+    in property <bool> busy;
+    callback download();
     VerticalLayout {
-        TextField {
-            horizontal-stretch: 1;
-            label: root.label;
-            supporting-text: root.hint;
-            input-type: InputType.password;
-            edited(t) => { root.edited(t); }
+        alignment: center;
+        horizontal-stretch: 0;
+        if root.info.ready: Text { text: @tr("Ready"); color: Ui.success; font-size: 12px; }
+        if !root.info.ready: OutlineButton {
+            text: root.info.status;
+            icon: Icons.upload;
+            enabled: !root.busy;
+            clicked => { root.download(); }
         }
     }
 }
@@ -868,40 +1182,120 @@ component ModelCard {
         HorizontalLayout {
             padding: 12px;
             spacing: 12px;
-            Rectangle {
-                width: 18px;
-                height: 18px;
-                y: (parent.height - 18px) / 2;
-                border-radius: 9px;
-                border-width: 2px;
-                border-color: root.selected ? MaterialPalette.primary : MaterialPalette.outline;
-                Rectangle {
-                    width: 8px;
-                    height: 8px;
-                    border-radius: 4px;
-                    background: root.selected ? MaterialPalette.primary : transparent;
-                }
-            }
+            if !L10n.rtl: RadioDot { selected: root.selected; }
+            if L10n.rtl: ModelAction { info: root.info; busy: root.busy; download => { root.download(); } }
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
                 spacing: 2px;
-                Text { text: root.info.label; color: MaterialPalette.on-surface; font-size: 14px; font-weight: 600; overflow: elide; }
+                AText { text: root.info.label; color: MaterialPalette.on-surface; font-size: 14px; font-weight: 600; overflow: elide; }
                 // wraps, so a long note never pushes the button out of the card
-                Text { text: root.info.note; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
+                AText { text: root.info.note; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
             }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 0;
-                if root.info.ready: Text { text: "Ready"; color: Ui.success; font-size: 12px; }
-                if !root.info.ready: OutlineButton {
-                    text: root.info.status;
-                    icon: Icons.upload;
-                    enabled: !root.busy;
-                    clicked => { root.download(); }
-                }
+            if !L10n.rtl: ModelAction { info: root.info; busy: root.busy; download => { root.download(); } }
+            if L10n.rtl: RadioDot { selected: root.selected; }
+        }
+    }
+}
+
+component AiPill {
+    in property <string> label;
+    in property <bool> on;
+    callback clicked();
+    horizontal-stretch: 0;
+    min-width: pill-row.min-width;
+    preferred-width: pill-row.preferred-width;
+    Rectangle {
+        height: 32px;
+        y: 6px;
+        border-radius: 16px;
+        background: ai-ta.has-hover ? MaterialPalette.surface-container-high : MaterialPalette.surface-container;
+        border-width: 1px;
+        border-color: MaterialPalette.outline-variant;
+        pill-row := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 7px;
+            if !L10n.rtl: Rectangle { width: 7px; height: 7px; y: (parent.height - 7px) / 2; border-radius: 4px; background: root.on ? Ui.success : MaterialPalette.outline; }
+            AText { text: root.label; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; }
+            Image { source: Icons.settings; colorize: MaterialPalette.on-surface-variant; width: 14px; height: 14px; y: (parent.height - 14px) / 2; }
+            if L10n.rtl: Rectangle { width: 7px; height: 7px; y: (parent.height - 7px) / 2; border-radius: 4px; background: root.on ? Ui.success : MaterialPalette.outline; }
+        }
+        ai-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    }
+}
+
+component Brand {
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        spacing: 12px;
+        if !L10n.rtl: Rectangle {
+            width: 30px;
+            height: 30px;
+            y: 7px;
+            border-radius: 9px;
+            background: MaterialPalette.primary;
+            Image { source: Icons.logo; colorize: MaterialPalette.on-primary; width: 16px; height: 16px; }
+        }
+        Text { text: "ffmpeg-aui"; color: MaterialPalette.on-surface; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+        if L10n.rtl: Rectangle {
+            width: 30px;
+            height: 30px;
+            y: 7px;
+            border-radius: 9px;
+            background: MaterialPalette.primary;
+            Image { source: Icons.logo; colorize: MaterialPalette.on-primary; width: 16px; height: 16px; }
+        }
+    }
+}
+
+component HeaderTools {
+    in property <string> ai-label;
+    in property <bool> ai-on;
+    callback open-settings();
+    callback browse-files();
+    callback open-theme();
+    horizontal-stretch: 0;
+    min-width: tools-row.min-width;
+    preferred-width: tools-row.preferred-width;
+    tools-row := HorizontalLayout {
+        spacing: 4px;
+        if !L10n.rtl: AiPill { label: root.ai-label; on: root.ai-on; clicked => { root.open-settings(); } }
+        if L10n.rtl: IconButton { icon: Icons.palette; tooltip: @tr("Appearance"); clicked => { root.open-theme(); } }
+        IconButton { icon: Icons.upload; tooltip: @tr("Add files"); clicked => { root.browse-files(); } }
+        if !L10n.rtl: IconButton { icon: Icons.palette; tooltip: @tr("Appearance"); clicked => { root.open-theme(); } }
+        if L10n.rtl: AiPill { label: root.ai-label; on: root.ai-on; clicked => { root.open-settings(); } }
+    }
+}
+
+component AttachedChip {
+    in property <string> text;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            height: 32px;
+            border-radius: 10px;
+            background: MaterialPalette.surface-container-highest;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+                if !L10n.rtl: Image { source: Icons.film; colorize: MaterialPalette.on-surface-variant; width: 14px; height: 14px; y: 9px; }
+                AText { text: root.text; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; max-width: 180px; overflow: elide; }
+                if L10n.rtl: Image { source: Icons.film; colorize: MaterialPalette.on-surface-variant; width: 14px; height: 14px; y: 9px; }
             }
         }
+    }
+}
+
+// A row of an icon and text that mirrors for RTL (used for the "understood" line).
+component IconLine {
+    in property <string> text;
+    HorizontalLayout {
+        spacing: 8px;
+        if !L10n.rtl: Image { source: Icons.sparkle; colorize: MaterialPalette.primary; width: 14px; height: 14px; y: 3px; }
+        AText { text: root.text; color: MaterialPalette.on-surface-variant; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+        if L10n.rtl: Image { source: Icons.sparkle; colorize: MaterialPalette.primary; width: 14px; height: 14px; y: 3px; }
     }
 }
 
@@ -913,7 +1307,7 @@ export component AppWindow inherits MaterialWindow {
     preferred-height: 820px;
     min-width: 760px;
     min-height: 560px;
-    default-font-family: "Segoe UI Variable Text";
+    default-font-family: L10n.rtl ? "Vazirmatn" : "Segoe UI Variable Text";
 
     in property <[Msg]> messages;
     in property <[Chip]> recipes;
@@ -935,18 +1329,20 @@ export component AppWindow inherits MaterialWindow {
     in property <float> progress;
     in property <string> status;
     in property <string> range-text;
-    in property <string> run-label: "Run";
+    in property <string> run-label: @tr("Run");
 
     in-out property <string> composer-text;
     in property <string> understood;
     in property <string> attached;
     in property <bool> recording;
     in property <[Chip]> hints;
-    in property <string> hints-title: "Try:";
+    in property <string> hints-title: @tr("Try:");
     in property <[Tool]> tools-a;
     in property <[Tool]> tools-b;
-    in property <string> ai-label: "Patterns only";
+    in property <string> ai-label: @tr("Patterns only");
     in property <bool> ai-on;
+    in property <[SegmentedItem]> lang-items;
+    in property <int> lang-index;
 
     // settings
     in-out property <bool> settings-open;
@@ -962,7 +1358,7 @@ export component AppWindow inherits MaterialWindow {
     in property <bool> s-busy;
     in property <[ModelRow]> s-models;
     in property <[SegmentedItem]> s-mode-items;
-    in property <string> placeholder: "Drop a file, then say what you want";
+    in property <string> placeholder: @tr("Drop a file, then say what you want");
 
     callback submit(string);
     callback typing(string);
@@ -979,6 +1375,7 @@ export component AppWindow inherits MaterialWindow {
     callback refresh-preview();
     callback close-widget();
     callback pick-accent(int);
+    callback pick-language(int);
     callback hint(string);
     callback pick-tool(string);
     callback open-settings();
@@ -986,7 +1383,6 @@ export component AppWindow inherits MaterialWindow {
     callback settings-test();
     callback settings-download(int);
     public function show-tools() { tools-popup.show(); }
-
 
     VerticalLayout {
         padding-left: 24px;
@@ -1000,38 +1396,24 @@ export component AppWindow inherits MaterialWindow {
             z: 10;
             height: 44px;
             HorizontalLayout {
-            spacing: 12px;
-            Rectangle {
-                width: 30px;
-                height: 30px;
-                y: 7px;
-                border-radius: 9px;
-                background: MaterialPalette.primary;
-                Image { source: Icons.logo; colorize: MaterialPalette.on-primary; width: 16px; height: 16px; }
-            }
-            Text { text: "ffmpeg-aui"; color: MaterialPalette.on-surface; font-size: 16px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 0; }
-            Rectangle { horizontal-stretch: 1; }
-            // AI status: click to choose how requests are understood
-            Rectangle {
-                horizontal-stretch: 0;
-                height: 32px;
-                y: 6px;
-                border-radius: 16px;
-                background: ai-ta.has-hover ? MaterialPalette.surface-container-high : MaterialPalette.surface-container;
-                border-width: 1px;
-                border-color: MaterialPalette.outline-variant;
-                HorizontalLayout {
-                    padding-left: 12px;
-                    padding-right: 12px;
-                    spacing: 7px;
-                    Rectangle { width: 7px; height: 7px; y: (parent.height - 7px) / 2; border-radius: 4px; background: root.ai-on ? Ui.success : MaterialPalette.outline; }
-                    Text { text: root.ai-label; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; }
-                    Image { source: Icons.settings; colorize: MaterialPalette.on-surface-variant; width: 14px; height: 14px; y: (parent.height - 14px) / 2; }
+                spacing: 12px;
+                if !L10n.rtl: Brand { }
+                if L10n.rtl: HeaderTools {
+                    ai-label: root.ai-label;
+                    ai-on: root.ai-on;
+                    open-settings => { root.open-settings(); }
+                    browse-files => { root.browse-files(); }
+                    open-theme => { theme-popup.show(); }
                 }
-                ai-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-settings(); } }
-            }
-            IconButton { icon: Icons.upload; tooltip: "Add files"; clicked => { root.browse-files(); } }
-            IconButton { icon: Icons.palette; tooltip: "Appearance"; clicked => { theme-popup.show(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if !L10n.rtl: HeaderTools {
+                    ai-label: root.ai-label;
+                    ai-on: root.ai-on;
+                    open-settings => { root.open-settings(); }
+                    browse-files => { root.browse-files(); }
+                    open-theme => { theme-popup.show(); }
+                }
+                if L10n.rtl: Brand { }
             }
         }
 
@@ -1046,8 +1428,9 @@ export component AppWindow inherits MaterialWindow {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 10px;
-                Image { source: Icons.up; colorize: MaterialPalette.on-surface-variant; width: 15px; height: 15px; y: (parent.height - 15px) / 2; }
-                Text { text: root.earlier; color: MaterialPalette.on-surface-variant; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                if !L10n.rtl: Image { source: Icons.up; colorize: MaterialPalette.on-surface-variant; width: 15px; height: 15px; y: (parent.height - 15px) / 2; }
+                AText { text: root.earlier; color: MaterialPalette.on-surface-variant; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                if L10n.rtl: Image { source: Icons.up; colorize: MaterialPalette.on-surface-variant; width: 15px; height: 15px; y: (parent.height - 15px) / 2; }
             }
             TouchArea { mouse-cursor: pointer; clicked => { root.toggle-stage(); } }
         }
@@ -1116,10 +1499,9 @@ export component AppWindow inherits MaterialWindow {
             HorizontalLayout {
                 max-width: 820px;
                 horizontal-stretch: 1000;
-                spacing: 8px;
                 padding-left: 8px;
-                if root.understood != "": Image { source: Icons.sparkle; colorize: MaterialPalette.primary; width: 14px; height: 14px; y: 3px; }
-                Text { text: root.understood; color: MaterialPalette.on-surface-variant; font-size: 12px; overflow: elide; }
+                padding-right: 8px;
+                if root.understood != "": IconLine { text: root.understood; }
             }
             Rectangle { horizontal-stretch: 1; }
         }
@@ -1132,9 +1514,12 @@ export component AppWindow inherits MaterialWindow {
                 horizontal-stretch: 1000;
                 spacing: 8px;
                 padding-left: 8px;
-                Text { text: root.hints-title; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; }
+                padding-right: 8px;
+                if !L10n.rtl: AText { text: root.hints-title; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; }
+                if L10n.rtl: Rectangle { horizontal-stretch: 1; }
                 for h in root.hints: ActionChip { text: h.label; clicked => { root.hint(h.label); } }
-                Rectangle { horizontal-stretch: 1; }
+                if L10n.rtl: AText { text: root.hints-title; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; }
+                if !L10n.rtl: Rectangle { horizontal-stretch: 1; }
             }
             Rectangle { horizontal-stretch: 1; }
         }
@@ -1154,30 +1539,25 @@ export component AppWindow inherits MaterialWindow {
                     padding-left: 8px;
                     padding-right: 8px;
                     spacing: 8px;
-                    VerticalLayout {
+                    if !L10n.rtl: VerticalLayout {
                         alignment: center;
-                        IconButton { icon: Icons.plus; tooltip: "Tools"; clicked => { tools-popup.show(); } }
+                        IconButton { icon: Icons.plus; tooltip: @tr("Tools"); clicked => { tools-popup.show(); } }
                     }
-                    if root.attached != "": VerticalLayout {
+                    if !L10n.rtl && root.attached != "": AttachedChip { text: root.attached; }
+                    if L10n.rtl: VerticalLayout {
                         alignment: center;
-                        Rectangle {
-                            height: 32px;
-                            border-radius: 10px;
-                            background: MaterialPalette.surface-container-highest;
-                            HorizontalLayout {
-                                padding-left: 10px;
-                                padding-right: 10px;
-                                spacing: 6px;
-                                Image { source: Icons.film; colorize: MaterialPalette.on-surface-variant; width: 14px; height: 14px; y: 9px; }
-                                Text { text: root.attached; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; max-width: 180px; overflow: elide; }
-                            }
-                        }
+                        FilledIconButton { icon: Icons.send; tooltip: @tr("Send"); clicked => { root.submit(root.composer-text); } }
+                    }
+                    if L10n.rtl: VerticalLayout {
+                        alignment: center;
+                        if !root.recording: IconButton { icon: Icons.mic; tooltip: @tr("Dictate"); clicked => { root.mic(); } }
+                        if root.recording: FilledIconButton { icon: Icons.stop; tooltip: @tr("Stop listening"); clicked => { root.mic(); } }
                     }
                     Rectangle {
                         horizontal-stretch: 1;
-                        if root.composer-text == "": Text {
+                        if root.composer-text == "": AText {
                             x: 4px;
-                            width: parent.width - 4px;
+                            width: parent.width - 8px;
                             height: parent.height;
                             text: root.placeholder;
                             color: MaterialPalette.on-surface-variant;
@@ -1187,25 +1567,31 @@ export component AppWindow inherits MaterialWindow {
                         }
                         input := TextInput {
                             x: 4px;
-                            width: parent.width - 4px;
+                            width: parent.width - 8px;
                             height: parent.height;
                             text <=> root.composer-text;
                             color: MaterialPalette.on-surface;
                             font-size: 15px;
+                            horizontal-alignment: L10n.text-align;
                             vertical-alignment: center;
                             single-line: true;
                             accepted => { root.submit(self.text); }
                             edited => { root.typing(self.text); }
                         }
                     }
-                    VerticalLayout {
+                    if !L10n.rtl: VerticalLayout {
                         alignment: center;
-                        if !root.recording: IconButton { icon: Icons.mic; tooltip: "Dictate"; clicked => { root.mic(); } }
-                        if root.recording: FilledIconButton { icon: Icons.stop; tooltip: "Stop listening"; clicked => { root.mic(); } }
+                        if !root.recording: IconButton { icon: Icons.mic; tooltip: @tr("Dictate"); clicked => { root.mic(); } }
+                        if root.recording: FilledIconButton { icon: Icons.stop; tooltip: @tr("Stop listening"); clicked => { root.mic(); } }
                     }
-                    VerticalLayout {
+                    if !L10n.rtl: VerticalLayout {
                         alignment: center;
-                        FilledIconButton { icon: Icons.send; tooltip: "Send"; clicked => { root.submit(root.composer-text); } }
+                        FilledIconButton { icon: Icons.send; tooltip: @tr("Send"); clicked => { root.submit(root.composer-text); } }
+                    }
+                    if L10n.rtl && root.attached != "": AttachedChip { text: root.attached; }
+                    if L10n.rtl: VerticalLayout {
+                        alignment: center;
+                        IconButton { icon: Icons.plus; tooltip: @tr("Tools"); clicked => { tools-popup.show(); } }
                     }
                 }
             }
@@ -1234,13 +1620,13 @@ export component AppWindow inherits MaterialWindow {
                     alignment: center;
                     Image { source: Icons.upload; colorize: MaterialPalette.primary; width: 40px; height: 40px; }
                 }
-                Text { text: "Drop to add"; color: MaterialPalette.on-surface; font-size: 26px; font-weight: 700; horizontal-alignment: center; }
+                Text { text: @tr("Drop to add"); color: MaterialPalette.on-surface; font-size: 26px; font-weight: 700; horizontal-alignment: center; }
             }
         }
     }
 
     theme-popup := PopupWindow {
-        x: root.width - 300px;
+        x: L10n.rtl ? 24px : root.width - 300px;
         y: 60px;
         width: 276px;
         Rectangle {
@@ -1251,9 +1637,10 @@ export component AppWindow inherits MaterialWindow {
             VerticalLayout {
                 padding: 18px;
                 spacing: 14px;
-                Text { text: "Accent"; color: MaterialPalette.on-surface; font-size: 15px; font-weight: 600; }
+                AText { text: @tr("Accent"); color: MaterialPalette.on-surface; font-size: 15px; font-weight: 600; }
                 HorizontalLayout {
                     spacing: 12px;
+                    alignment: L10n.rtl ? end : start;
                     for s[i] in root.swatches: Rectangle {
                         width: 34px;
                         height: 34px;
@@ -1263,6 +1650,12 @@ export component AppWindow inherits MaterialWindow {
                         border-color: MaterialPalette.on-surface;
                         TouchArea { mouse-cursor: pointer; clicked => { root.pick-accent(i); } }
                     }
+                }
+                AText { text: @tr("Language"); color: MaterialPalette.on-surface; font-size: 15px; font-weight: 600; }
+                lang-seg := SegmentedButton {
+                    items: root.lang-items;
+                    current-index: root.lang-index;
+                    index-changed(i) => { root.pick-language(i); }
                 }
             }
         }
@@ -1281,23 +1674,34 @@ export component AppWindow inherits MaterialWindow {
             VerticalLayout {
                 padding: 18px;
                 spacing: 12px;
-                HorizontalLayout {
-                    spacing: 10px;
-                    Text { text: "Tools"; color: MaterialPalette.on-surface; font-size: 17px; font-weight: 700; vertical-alignment: center; }
-                    Text { text: "Pick one, or just say what you want"; color: MaterialPalette.on-surface-variant; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                VerticalLayout {
+                    spacing: 2px;
+                    AText { text: @tr("Tools"); color: MaterialPalette.on-surface; font-size: 17px; font-weight: 700; }
+                    AText { text: @tr("Pick one, or just say what you want"); color: MaterialPalette.on-surface-variant; font-size: 12px; }
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    VerticalLayout {
+                    if !L10n.rtl: VerticalLayout {
                         spacing: 10px;
                         horizontal-stretch: 1;
                         for t in root.tools-a: ToolCard { tool: t; picked(id) => { root.pick-tool(id); } }
                     }
-                    VerticalLayout {
+                    if !L10n.rtl: VerticalLayout {
                         spacing: 10px;
                         horizontal-stretch: 1;
                         alignment: start;
                         for t in root.tools-b: ToolCard { tool: t; picked(id) => { root.pick-tool(id); } }
+                    }
+                    if L10n.rtl: VerticalLayout {
+                        spacing: 10px;
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        for t in root.tools-b: ToolCard { tool: t; picked(id) => { root.pick-tool(id); } }
+                    }
+                    if L10n.rtl: VerticalLayout {
+                        spacing: 10px;
+                        horizontal-stretch: 1;
+                        for t in root.tools-a: ToolCard { tool: t; picked(id) => { root.pick-tool(id); } }
                     }
                 }
             }
@@ -1322,102 +1726,109 @@ export component AppWindow inherits MaterialWindow {
             clip: true;
             // content scrolls when the window is short; the buttons stay visible below it
             VerticalLayout {
-            panel-sv := ScrollView {
-            vertical-stretch: 1;
-            viewport-width: self.visible-width;
-            viewport-height: card.preferred-height;
-            card := VerticalLayout {
-                width: panel-sv.visible-width;
-                padding: 24px;
-                spacing: 16px;
-                Text { text: "How should requests be understood?"; color: MaterialPalette.on-surface; font-size: 20px; font-weight: 700; }
-                Text {
-                    text: "Whatever you choose, nothing runs until you press Run, and your files never leave your computer.";
-                    color: MaterialPalette.on-surface-variant;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                }
-                Seg { label: "Mode"; items: root.s-mode-items; index: root.s-mode; picked(i) => { root.s-mode = i; } }
+                panel-sv := ScrollView {
+                    vertical-stretch: 1;
+                    viewport-width: self.visible-width;
+                    viewport-height: card.preferred-height;
+                    card := VerticalLayout {
+                        width: panel-sv.visible-width;
+                        padding: 24px;
+                        spacing: 16px;
+                        AText { text: @tr("How should requests be understood?"); color: MaterialPalette.on-surface; font-size: 20px; font-weight: 700; wrap: word-wrap; }
+                        AText {
+                            text: @tr("Whatever you choose, nothing runs until you press Run, and your files never leave your computer.");
+                            color: MaterialPalette.on-surface-variant;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                        Seg {
+                            label: @tr("Mode");
+                            items: root.s-mode-items;
+                            index: L10n.rtl ? 3 - root.s-mode : root.s-mode;
+                            picked(i) => { root.s-mode = L10n.rtl ? 3 - i : i; }
+                        }
 
-                if root.s-mode == 0: Text {
-                    text: "Built-in patterns, no AI. While you type you'll see phrases that work, and every tool is in the + menu.";
-                    color: MaterialPalette.on-surface;
-                    font-size: 13px;
-                    wrap: word-wrap;
+                        if root.s-mode == 0: AText {
+                            text: @tr("Built-in patterns, no AI. While you type you'll see phrases that work, and every tool is in the + menu.");
+                            color: MaterialPalette.on-surface;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                        if root.s-mode == 1: VerticalLayout {
+                            spacing: 10px;
+                            AText {
+                                text: @tr("Runs on this computer with llama.cpp. Downloaded once; works offline after that.");
+                                color: MaterialPalette.on-surface;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                            for m[i] in root.s-models: ModelCard {
+                                info: m;
+                                selected: i == root.s-builtin;
+                                busy: root.s-busy;
+                                picked => { root.s-builtin = i; }
+                                download => { root.s-builtin = i; root.settings-download(i); }
+                            }
+                        }
+                        if root.s-mode == 2: VerticalLayout {
+                            spacing: 10px;
+                            AText {
+                                text: @tr("Use a model server you already run (Ollama, LM Studio, llama.cpp…). Any OpenAI-compatible address works.");
+                                color: MaterialPalette.on-surface;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                            AField {
+                                label: @tr("Address");
+                                value: root.s-local-url;
+                                hint: @tr("Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1");
+                                edited(t) => { root.s-local-url = t; }
+                            }
+                            AField {
+                                label: @tr("Model");
+                                value: root.s-local-model;
+                                hint: @tr("The name your server uses, for example qwen3.5:2b");
+                                edited(t) => { root.s-local-model = t; }
+                            }
+                        }
+                        if root.s-mode == 3: VerticalLayout {
+                            spacing: 10px;
+                            AText {
+                                text: @tr("Use an online service. OpenRouter gives you many models with one key. Only your request and file details are sent, never the files.");
+                                color: MaterialPalette.on-surface;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                            AField {
+                                label: @tr("Address");
+                                value: root.s-online-url;
+                                hint: @tr("OpenRouter: https://openrouter.ai/api/v1");
+                                edited(t) => { root.s-online-url = t; }
+                            }
+                            AField { label: @tr("API key"); hint: root.s-key-hint; password: true; edited(t) => { root.s-online-key = t; } }
+                            AField {
+                                label: @tr("Model");
+                                value: root.s-online-model;
+                                hint: @tr("Copy a model id from openrouter.ai/models");
+                                edited(t) => { root.s-online-model = t; }
+                            }
+                        }
+                        if root.s-status != "": AText { text: root.s-status; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
+                    }
                 }
-                if root.s-mode == 1: VerticalLayout {
-                    spacing: 10px;
-                    Text {
-                        text: "Runs on this computer with llama.cpp. Downloaded once; works offline after that.";
-                        color: MaterialPalette.on-surface;
-                        font-size: 13px;
-                        wrap: word-wrap;
-                    }
-                    for m[i] in root.s-models: ModelCard {
-                        info: m;
-                        selected: i == root.s-builtin;
-                        busy: root.s-busy;
-                        picked => { root.s-builtin = i; }
-                        download => { root.s-builtin = i; root.settings-download(i); }
-                    }
+                footer := HorizontalLayout {
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    padding-top: 12px;
+                    padding-bottom: 18px;
+                    spacing: 8px;
+                    alignment: L10n.rtl ? start : end;
+                    if L10n.rtl: FilledButton { text: @tr("Save"); clicked => { root.settings-save(); } }
+                    if !L10n.rtl && root.s-mode != 0: OutlineButton { text: @tr("Test"); enabled: !root.s-busy; clicked => { root.settings-test(); } }
+                    TextButton { text: @tr("Cancel"); clicked => { root.settings-open = false; } }
+                    if L10n.rtl && root.s-mode != 0: OutlineButton { text: @tr("Test"); enabled: !root.s-busy; clicked => { root.settings-test(); } }
+                    if !L10n.rtl: FilledButton { text: @tr("Save"); clicked => { root.settings-save(); } }
                 }
-                if root.s-mode == 2: VerticalLayout {
-                    spacing: 10px;
-                    Text {
-                        text: "Use a model server you already run (Ollama, LM Studio, llama.cpp…). Any OpenAI-compatible address works.";
-                        color: MaterialPalette.on-surface;
-                        font-size: 13px;
-                        wrap: word-wrap;
-                    }
-                    Field {
-                        label: "Address";
-                        value: root.s-local-url;
-                        hint: "Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1";
-                        edited(t) => { root.s-local-url = t; }
-                    }
-                    Field {
-                        label: "Model";
-                        value: root.s-local-model;
-                        hint: "The name your server uses, for example qwen3.5:2b";
-                        edited(t) => { root.s-local-model = t; }
-                    }
-                }
-                if root.s-mode == 3: VerticalLayout {
-                    spacing: 10px;
-                    Text {
-                        text: "Use an online service. OpenRouter gives you many models with one key. Only your request and file details are sent, never the files.";
-                        color: MaterialPalette.on-surface;
-                        font-size: 13px;
-                        wrap: word-wrap;
-                    }
-                    Field {
-                        label: "Address";
-                        value: root.s-online-url;
-                        hint: "OpenRouter: https://openrouter.ai/api/v1";
-                        edited(t) => { root.s-online-url = t; }
-                    }
-                    KeyField { label: "API key"; hint: root.s-key-hint; edited(t) => { root.s-online-key = t; } }
-                    Field {
-                        label: "Model";
-                        value: root.s-online-model;
-                        hint: "Copy a model id from openrouter.ai/models";
-                        edited(t) => { root.s-online-model = t; }
-                    }
-                }
-                if root.s-status != "": Text { text: root.s-status; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
-            }
-            }
-            footer := HorizontalLayout {
-                padding-left: 24px;
-                padding-right: 24px;
-                padding-top: 12px;
-                padding-bottom: 18px;
-                spacing: 8px;
-                alignment: end;
-                if root.s-mode != 0: OutlineButton { text: "Test"; enabled: !root.s-busy; clicked => { root.settings-test(); } }
-                TextButton { text: "Cancel"; clicked => { root.settings-open = false; } }
-                FilledButton { text: "Save"; clicked => { root.settings-save(); } }
-            }
             }
         }
     }

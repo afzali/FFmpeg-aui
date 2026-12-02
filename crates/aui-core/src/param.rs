@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::tf;
 use crate::time::{format_seconds_arg, format_time, parse_time};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -179,15 +180,15 @@ impl ParamSpec {
             ParamKind::Number { min, max, .. } => {
                 let n = as_f64(value)
                     .filter(|n| n.is_finite())
-                    .ok_or_else(|| format!("expected a number, got {value}"))?;
+                    .ok_or_else(|| tf!("expected a number, got {1}", value))?;
                 if let Some(m) = min {
                     if n < *m {
-                        return Err(format!("must be at least {m}"));
+                        return Err(tf!("must be at least {1}", m));
                     }
                 }
                 if let Some(m) = max {
                     if n > *m {
-                        return Err(format!("must be at most {m}"));
+                        return Err(tf!("must be at most {1}", m));
                     }
                 }
                 Ok(json!(n))
@@ -195,16 +196,16 @@ impl ParamSpec {
             ParamKind::Integer { min, max } => {
                 let n = as_f64(value)
                     .filter(|n| n.is_finite() && n.fract() == 0.0)
-                    .ok_or_else(|| format!("expected a whole number, got {value}"))?;
+                    .ok_or_else(|| tf!("expected a whole number, got {1}", value))?;
                 let i = n as i64;
                 if let Some(m) = min {
                     if i < *m {
-                        return Err(format!("must be at least {m}"));
+                        return Err(tf!("must be at least {1}", m));
                     }
                 }
                 if let Some(m) = max {
                     if i > *m {
-                        return Err(format!("must be at most {m}"));
+                        return Err(tf!("must be at most {1}", m));
                     }
                 }
                 Ok(json!(i))
@@ -215,7 +216,7 @@ impl ParamSpec {
                     Value::String(s) => parse_time(s),
                     _ => None,
                 }
-                .ok_or_else(|| format!("expected seconds or a timecode like 00:01:30.5, got {value}"))?;
+                .ok_or_else(|| tf!("expected seconds or a timecode like 00:01:30.5, got {1}", value))?;
                 Ok(json!(t))
             }
             ParamKind::Bool => {
@@ -233,10 +234,10 @@ impl ParamSpec {
                     },
                     _ => None,
                 };
-                b.map(Value::Bool).ok_or_else(|| format!("expected true or false, got {value}"))
+                b.map(Value::Bool).ok_or_else(|| tf!("expected true or false, got {1}", value))
             }
             ParamKind::Choice { options } => {
-                let s = scalar_string(value).ok_or_else(|| format!("expected text, got {value}"))?;
+                let s = scalar_string(value).ok_or_else(|| tf!("expected text, got {1}", value))?;
                 let s = s.trim();
                 options
                     .iter()
@@ -249,12 +250,12 @@ impl ParamSpec {
                     .map(|o| json!(o.value))
                     .ok_or_else(|| {
                         let values: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
-                        format!("expected one of: {}", values.join(", "))
+                        tf!("expected one of: {1}", values.join(", "))
                     })
             }
-            ParamKind::Text => scalar_string(value).map(Value::String).ok_or_else(|| format!("expected text, got {value}")),
+            ParamKind::Text => scalar_string(value).map(Value::String).ok_or_else(|| tf!("expected text, got {1}", value)),
             ParamKind::InputFile { .. } | ParamKind::OutputFile { .. } => {
-                let s = scalar_string(value).ok_or_else(|| format!("expected a file path, got {value}"))?;
+                let s = scalar_string(value).ok_or_else(|| tf!("expected a file path, got {1}", value))?;
                 // Windows "Copy as path" wraps paths in quotes.
                 let s = s.trim().trim_matches('"').trim();
                 if s.is_empty() {

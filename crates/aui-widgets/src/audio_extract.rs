@@ -6,6 +6,8 @@ use aui_core::param::{MediaKind, ParamSpec};
 use aui_core::runtime::{derive_output, get_str, Command, Issue, State, WidgetError, WidgetLogic};
 use aui_core::{MediaInfo, Pipeline};
 
+use aui_core::i18n::tr;
+use aui_core::tf;
 use crate::common::{ext_of, input_param, output_param, with_ext};
 
 pub struct AudioExtractor {
@@ -93,7 +95,7 @@ impl WidgetLogic for AudioExtractor {
         let format = get_str(state, "format").unwrap_or("mp3");
         let audio = media.and_then(|m| m.main_audio());
         if media.is_some() && audio.is_none() {
-            issues.push(Issue::error(Some("input"), "The input has no audio stream."));
+            issues.push(Issue::error(Some("input"), tr("The input has no audio stream.")));
         }
         let expected = match format {
             "copy" => audio.and_then(|a| a.codec.as_deref()).map(copy_ext),
@@ -102,8 +104,8 @@ impl WidgetLogic for AudioExtractor {
         if let (Some(out), Some(ext)) = (get_str(state, "output"), expected) {
             if ext_of(out).as_deref() != Some(ext) && !(format == "copy" && ext_of(out).as_deref() == Some("mka")) {
                 issues.push(
-                    Issue::warning(Some("output"), format!("The output extension does not match the format; .{ext} is expected."))
-                        .with_fix(&format!("Save as .{ext}"), Command::set("output", with_ext(out, ext))),
+                    Issue::warning(Some("output"), tf!("The output extension does not match the format; .{1} is expected.", ext))
+                        .with_fix(&tf!("Save as .{1}", ext), Command::set("output", with_ext(out, ext))),
                 );
             }
         }
@@ -112,7 +114,7 @@ impl WidgetLogic for AudioExtractor {
 
     fn build(&self, state: &State, p: &mut Pipeline) -> Result<(), WidgetError> {
         if !p.has(StreamKind::Audio) {
-            return Err(WidgetError::Plan("the input has no audio stream".into()));
+            return Err(WidgetError::Plan(tr("the input has no audio stream")));
         }
         p.drop_stream(StreamKind::Video);
         let format = get_str(state, "format").unwrap_or("mp3");

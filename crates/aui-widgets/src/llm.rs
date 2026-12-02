@@ -8,7 +8,9 @@
 
 use std::time::Duration;
 
+use aui_core::i18n::tr;
 use aui_core::manifest::Manifest;
+use aui_core::tf;
 use aui_core::media::MediaInfo;
 use aui_core::param::ParamKind;
 use aui_core::runtime::State;
@@ -36,9 +38,9 @@ pub enum LlmMode {
 impl LlmMode {
     pub fn label(&self) -> String {
         match self {
-            LlmMode::Off => "Patterns only".into(),
-            LlmMode::Builtin { model } => format!("Built-in · {model}"),
-            LlmMode::Local { model, .. } => format!("Local · {model}"),
+            LlmMode::Off => tr("Patterns only"),
+            LlmMode::Builtin { model } => tf!("Built-in · {1}", model),
+            LlmMode::Local { model, .. } => tf!("Local · {1}", model),
             LlmMode::Online { base_url, model } => {
                 let host = base_url.split('/').nth(2).unwrap_or(base_url);
                 format!("{} · {model}", if host.contains("openrouter") { "OpenRouter" } else { host })
@@ -464,17 +466,17 @@ fn ask_json(endpoint: &Endpoint, widgets: &[Manifest], files: &[MediaInfo], open
         Err(e) => return Err(describe(e)),
     };
     let content = reply["choices"][0]["message"]["content"].as_str().unwrap_or_default();
-    let v = first_json_object(content).ok_or_else(|| "the model didn't answer with JSON".to_string())?;
+    let v = first_json_object(content).ok_or_else(|| tr("the model didn't answer with JSON"))?;
     Ok(interpret(&v, widgets))
 }
 
 fn describe((code, msg): (u16, String)) -> String {
     match code {
-        401 | 403 => format!("the API key was refused ({msg})"),
-        404 => format!("the model or address wasn't found ({msg})"),
-        429 => "too many requests or no credit left; try again later".into(),
-        0 => format!("couldn't reach the model ({msg})"),
-        _ => format!("the model returned an error {code}: {msg}"),
+        401 | 403 => tf!("the API key was refused ({1})", msg),
+        404 => tf!("the model or address wasn't found ({1})", msg),
+        429 => tr("too many requests or no credit left; try again later"),
+        0 => tf!("couldn't reach the model ({1})", msg),
+        _ => tf!("the model returned an error {1}: {2}", code, msg),
     }
 }
 

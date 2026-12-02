@@ -18,9 +18,20 @@ const RULES: &[(&str, &str)] = &[
     ("No space left on device", "The disk is full."),
 ];
 
-/// Returns a hint for the first known error pattern in the log.
+/// Returns a hint (in the interface language) for the first known error pattern in the log.
 pub fn explain(log: &[String]) -> Option<String> {
     log.iter().rev().find_map(|line| {
-        RULES.iter().find(|(pat, _)| line.contains(pat)).map(|(_, hint)| hint.to_string())
+        RULES.iter().find(|(pat, _)| line.contains(pat)).map(|(_, hint)| aui_core::i18n::tr(hint))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_hint_has_a_persian_translation() {
+        let missing: Vec<&str> = RULES.iter().map(|(_, h)| *h).filter(|h| !aui_core::i18n::has_translation(h)).collect();
+        assert!(missing.is_empty(), "untranslated hints: {missing:?}");
+    }
 }

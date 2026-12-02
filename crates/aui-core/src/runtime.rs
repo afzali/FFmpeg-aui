@@ -102,23 +102,34 @@ impl Issue {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum WidgetError {
-    #[error("unknown action `{0}`")]
     UnknownAction(String),
-    #[error("unknown parameter `{0}`")]
     UnknownParam(String),
-    #[error("invalid value for `{param}`: {message}")]
     InvalidValue { param: String, message: String },
-    #[error("missing argument `{0}`")]
     MissingArg(String),
-    #[error("{0}")]
     Plan(String),
-    #[error("nothing to undo")]
     NothingToUndo,
-    #[error("nothing to redo")]
     NothingToRedo,
 }
+
+impl std::fmt::Display for WidgetError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use crate::tf;
+        let text = match self {
+            WidgetError::UnknownAction(a) => tf!("unknown action `{1}`", a),
+            WidgetError::UnknownParam(p) => tf!("unknown parameter `{1}`", p),
+            WidgetError::InvalidValue { param, message } => tf!("invalid value for `{1}`: {2}", param, message),
+            WidgetError::MissingArg(a) => tf!("missing argument `{1}`", a),
+            WidgetError::Plan(m) => m.clone(),
+            WidgetError::NothingToUndo => crate::i18n::tr("nothing to undo"),
+            WidgetError::NothingToRedo => crate::i18n::tr("nothing to redo"),
+        };
+        f.write_str(&text)
+    }
+}
+
+impl std::error::Error for WidgetError {}
 
 /// Behaviour of a widget. Parameters named `input` and `output` are the widget's
 /// primary input and output files; the runtime builds the pipeline from them.

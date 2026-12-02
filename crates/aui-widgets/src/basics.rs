@@ -8,6 +8,8 @@ use aui_core::runtime::{derive_output, get_bool, get_f64, get_str, Command, Issu
 use aui_core::time::format_seconds_arg;
 use aui_core::{MediaInfo, Pipeline};
 
+use aui_core::i18n::tr;
+use aui_core::tf;
 use crate::common::{ext_of, input_param, output_param, with_ext};
 
 fn manifest(id: &str, name: &str, category: &str, description: &str, caps: &[&str], params: Vec<ParamSpec>, simple: Layout, advanced: Option<Layout>) -> Manifest {
@@ -34,7 +36,7 @@ fn files() -> Layout {
 fn needs_video(media: Option<&MediaInfo>) -> Option<Issue> {
     media
         .filter(|m| m.main_video().is_none())
-        .map(|_| Issue::error(Some("input"), "The input has no video stream."))
+        .map(|_| Issue::error(Some("input"), tr("The input has no video stream.")))
 }
 
 fn h264(p: &mut Pipeline, crf: u32) {
@@ -102,14 +104,14 @@ impl WidgetLogic for FrameGrabber {
         let mut issues: Vec<Issue> = needs_video(media).into_iter().collect();
         if let (Some(t), Some(d)) = (get_f64(state, "time"), media.and_then(|m| m.duration)) {
             if t >= d {
-                issues.push(Issue::error(Some("time"), format!("The video is only {d:.2}s long.")).with_fix("Use the first frame", Command::set("time", 0.0)));
+                issues.push(Issue::error(Some("time"), tf!("The video is only {1}s long.", format!("{d:.2}"))).with_fix(&tr("Use the first frame"), Command::set("time", 0.0)));
             }
         }
         let format = get_str(state, "format").unwrap_or("png");
         if let Some(out) = get_str(state, "output") {
             let want = if format == "jpg" { "jpg" } else { "png" };
             if !matches!((ext_of(out).as_deref(), want), (Some("jpg" | "jpeg"), "jpg") | (Some("png"), "png")) {
-                issues.push(Issue::warning(Some("output"), format!("Save it as .{want}.")).with_fix(&format!("Use .{want}"), Command::set("output", with_ext(out, want))));
+                issues.push(Issue::warning(Some("output"), tf!("Save it as .{1}.", want)).with_fix(&tf!("Use .{1}", want), Command::set("output", with_ext(out, want))));
             }
         }
         issues
@@ -193,13 +195,13 @@ impl WidgetLogic for GifMaker {
         let start = get_f64(state, "start").unwrap_or(0.0);
         let end = get_f64(state, "end").unwrap_or(start + 5.0);
         if end <= start {
-            issues.push(Issue::error(Some("end"), "End must be after Start.").with_fix("Make it 5 seconds", Command::set("end", start + 5.0)));
+            issues.push(Issue::error(Some("end"), tr("End must be after Start.")).with_fix(&tr("Make it 5 seconds"), Command::set("end", start + 5.0)));
         } else if end - start > 15.0 {
-            issues.push(Issue::warning(Some("end"), "GIFs longer than 15 seconds get very large.").with_fix("Keep 5 seconds", Command::set("end", start + 5.0)));
+            issues.push(Issue::warning(Some("end"), tr("GIFs longer than 15 seconds get very large.")).with_fix(&tr("Keep 5 seconds"), Command::set("end", start + 5.0)));
         }
         if let Some(out) = get_str(state, "output") {
             if ext_of(out).as_deref() != Some("gif") {
-                issues.push(Issue::warning(Some("output"), "Save it as .gif.").with_fix("Use .gif", Command::set("output", with_ext(out, "gif"))));
+                issues.push(Issue::warning(Some("output"), tr("Save it as .gif.")).with_fix(&tr("Use .gif"), Command::set("output", with_ext(out, "gif"))));
             }
         }
         issues
@@ -281,7 +283,7 @@ impl WidgetLogic for Rotate {
     fn validate(&self, state: &State, media: Option<&MediaInfo>) -> Vec<Issue> {
         let mut issues: Vec<Issue> = needs_video(media).into_iter().collect();
         if get_str(state, "rotate") == Some("none") && get_str(state, "flip") == Some("none") {
-            issues.push(Issue::error(Some("rotate"), "Choose a rotation or a flip.").with_fix("Rotate right", Command::set("rotate", "90")));
+            issues.push(Issue::error(Some("rotate"), tr("Choose a rotation or a flip.")).with_fix(&tr("Rotate right"), Command::set("rotate", "90")));
         }
         issues
     }
@@ -438,7 +440,7 @@ impl WidgetLogic for Loudness {
     fn validate(&self, _: &State, media: Option<&MediaInfo>) -> Vec<Issue> {
         media
             .filter(|m| m.main_audio().is_none())
-            .map(|_| Issue::error(Some("input"), "The input has no audio stream."))
+            .map(|_| Issue::error(Some("input"), tr("The input has no audio stream.")))
             .into_iter()
             .collect()
     }
@@ -498,7 +500,7 @@ impl WidgetLogic for Mute {
     fn validate(&self, _: &State, media: Option<&MediaInfo>) -> Vec<Issue> {
         let mut issues: Vec<Issue> = needs_video(media).into_iter().collect();
         if media.is_some_and(|m| m.main_audio().is_none()) {
-            issues.push(Issue::info(None, "This video has no sound already."));
+            issues.push(Issue::info(None, tr("This video has no sound already.")));
         }
         issues
     }

@@ -6,6 +6,8 @@ use aui_core::param::{MediaKind, ParamSpec};
 use aui_core::runtime::{derive_output, get_str, Command, Issue, State, WidgetError, WidgetLogic};
 use aui_core::{MediaInfo, Pipeline};
 
+use aui_core::i18n::tr;
+use aui_core::tf;
 use crate::common::{ext_of, input_param, output_param, with_ext};
 
 pub struct Converter {
@@ -105,8 +107,8 @@ impl WidgetLogic for Converter {
         if let Some(out) = get_str(state, "output") {
             if ext_of(out).as_deref() != Some(format) {
                 issues.push(
-                    Issue::warning(Some("output"), format!("The output extension does not match the format (.{format})."))
-                        .with_fix(&format!("Save as .{format}"), Command::set("output", with_ext(out, format))),
+                    Issue::warning(Some("output"), tf!("The output extension does not match the format (.{1}).", format))
+                        .with_fix(&tf!("Save as .{1}", format), Command::set("output", with_ext(out, format))),
                 );
             }
         }
@@ -121,15 +123,15 @@ impl WidgetLogic for Converter {
                 let list = blocked.join(", ");
                 if get_str(state, "mode") == Some("remux") {
                     issues.push(
-                        Issue::error(Some("mode"), format!("{list} cannot be stored in .{format} without re-encoding."))
-                            .with_fix("Re-encode only what is needed", Command::set("mode", "smart")),
+                        Issue::error(Some("mode"), tf!("{1} cannot be stored in .{2} without re-encoding.", list, format))
+                            .with_fix(&tr("Re-encode only what is needed"), Command::set("mode", "smart")),
                     );
                 } else {
-                    issues.push(Issue::info(Some("format"), format!("{list} will be re-encoded for .{format}.")));
+                    issues.push(Issue::info(Some("format"), tf!("{1} will be re-encoded for .{2}.", list, format)));
                 }
             }
             if m.count(StreamKind::Subtitle) > 0 {
-                issues.push(Issue::info(None, "Subtitles are not carried over by this widget."));
+                issues.push(Issue::info(None, tr("Subtitles are not carried over by this widget.")));
             }
         }
         issues

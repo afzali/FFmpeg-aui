@@ -10,10 +10,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use aui_core::graph::StreamKind;
+use aui_core::i18n::{self, tr, tr_label, Lang};
+use aui_core::tf;
 use aui_core::media::MediaInfo;
 use aui_core::runtime::{Command, Origin, Severity};
 use aui_ffmpeg::{install, Ffmpeg, FfmpegError, Progress};
-use aui_widgets::intent::{plan_steps, short_time, suggest_phrasing, tool_examples};
+use aui_widgets::intent::{command_word, plan_steps, short_time, suggest_phrasing, tool_examples};
 use aui_widgets::llm::{self, Decision, Endpoint, LlmMode};
 use aui_widgets::recipes::settings_only;
 use aui_widgets::{parse_intent, suggest, summarize, Job, Plan, RecipeBook, Registry, Session, Suggestion, ToolRef};
@@ -24,7 +26,7 @@ use crate::rows;
 use crate::runtime;
 use crate::secrets;
 use crate::theme;
-use crate::{AppWindow, Chip, Ctl, ModelRow, Msg, Row, SegmentedItem, Tool};
+use crate::{AppWindow, Chip, Ctl, L10n, ModelRow, Msg, Row, SegmentedItem, Tool};
 
 thread_local! {
     static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) };
@@ -115,7 +117,7 @@ pub struct App {
     installing: Option<usize>,
     waiting_files: Vec<PathBuf>,
     #[cfg(feature = "voice")]
-    voice_models: Option<Arc<tinyasr::Models>>,
+    voice_models: Option<(Lang, Arc<tinyasr::Models>)>,
     #[cfg(feature = "voice")]
     recorder: Option<crate::voice::Recorder>,
     #[cfg(feature = "voice")]
@@ -129,6 +131,7 @@ pub struct App {
     pending: Option<Plan>,
     last: Option<Last>,
     accent: usize,
+    lang: Lang,
     cancel: Arc<AtomicBool>,
     busy: bool,
     scroll: i32,
@@ -147,6 +150,14 @@ fn chip(id: impl Into<SharedString>, label: impl Into<SharedString>, icon: &str)
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
+}
+
+/// Mirrors the order of a row of items for right-to-left languages.
+fn rtl_order<T>(mut v: Vec<T>) -> Vec<T> {
+    if i18n::is_rtl() {
+        v.reverse();
+    }
+    v
 }
 
 fn human_size(b: u64) -> String {
@@ -168,8 +179,8 @@ fn quality_name(h: u32) -> String {
     match h {
         h if h >= 2160 => "4K".into(),
         h if h >= 1440 => "1440p".into(),
-        h if h >= 1080 => "Full HD".into(),
-        h if h >= 720 => "HD".into(),
+        h if h >= 1080 => tr("Full HD"),
+        h if h >= 720 => tr("HD"),
         h => format!("{h}p"),
     }
 }
@@ -185,21 +196,22 @@ fn describe(m: &MediaInfo) -> (String, String) {
             meta.push(format!("{w}×{h}"));
         }
         meta.extend(v.codec.as_ref().map(|c| c.to_uppercase()));
-        let q = v.height.map(quality_name).unwrap_or_else(|| "video".into());
-        format!(
-            "A {q} video{}{}.",
-            dur.as_ref().map(|d| format!(", {d} long")).unwrap_or_default(),
-            size.as_ref().map(|s| format!(", {s}")).unwrap_or_default()
+        let q = v.height.map(quality_name).unwrap_or_else(|| tr("video"));
+        tf!(
+            "A {1} video{2}{3}.",
+            q,
+            dur.as_ref().map(|d| tf!(", {1} long", d)).unwrap_or_default(),
+            size.as_ref().map(|s| tf!(", {1}", s)).unwrap_or_default()
         )
     } else if let Some(a) = m.main_audio() {
         meta.extend(a.codec.as_ref().map(|c| c.to_uppercase()));
-        format!(
-            "An audio file{}{}.",
-            dur.as_ref().map(|d| format!(", {d} long")).unwrap_or_default(),
-            size.as_ref().map(|s| format!(", {s}")).unwrap_or_default()
+        tf!(
+            "An audio file{1}{2}.",
+            dur.as_ref().map(|d| tf!(", {1} long", d)).unwrap_or_default(),
+            size.as_ref().map(|s| tf!(", {1}", s)).unwrap_or_default()
         )
     } else {
-        "A file I can read, but it has no audio or video.".into()
+        tr("A file I can read, but it has no audio or video.")
     };
     meta.extend(size);
     (meta.join(" · "), sentence)
@@ -273,12 +285,25 @@ fn tool_icon(id: &str) -> &'static str {
     }
 }
 
+/// The saved language, else the computer's language (Persian only if it says so), else English.
+fn initial_lang() -> Lang {
+    if let Ok(code) = std::env::var("AUI_LANG") {
+        return Lang::from_code(&code); // debug aid for screenshots
+    }
+    if let Some(code) = load_prefs()["lang"].as_str() {
+        return Lang::from_code(code);
+    }
+    sys_locale::get_locale().map(|l| Lang::from_code(&l)).unwrap_or_default()
+}
+
 fn prefs_path() -> Option<PathBuf> {
     Registry::config_dir().map(|d| d.join("prefs.json"))
 }
 
 impl App {
     pub fn new(ui: &AppWindow, ffmpeg: Option<Ffmpeg>) -> Self {
+        let lang = initial_lang();
+        i18n::set_lang(lang);
         let recipes = RecipeBook::load(Registry::config_dir().map(|d| d.join("recipes.json")));
         let accent = prefs_path()
             .and_then(|p| std::fs::read_to_string(p).ok())
@@ -306,6 +331,7 @@ impl App {
             pending: None,
             last: None,
             accent,
+            lang,
             cancel: Arc::new(AtomicBool::new(false)),
             busy: false,
             scroll: 0,
@@ -324,6 +350,8 @@ impl App {
         app.refresh_recipes();
         app.refresh_ai(ui);
         app.set_tools(ui);
+        app.apply_language_ui(ui);
+        app.refresh_composer();
         app
     }
 
@@ -340,7 +368,7 @@ impl App {
 
     fn say(&mut self, text: &str, chips: Vec<Chip>) {
         let (a, b) = if chips.len() > 4 { (chips[..4].to_vec(), chips[4..].to_vec()) } else { (chips, Vec::new()) };
-        self.push(Msg { kind: "app".into(), text: text.into(), chips: model(a), chips2: model(b), ..Default::default() });
+        self.push(Msg { kind: "app".into(), text: text.into(), chips: model(rtl_order(a)), chips2: model(rtl_order(b)), ..Default::default() });
     }
 
     fn note(&mut self, text: &str) {
@@ -365,10 +393,10 @@ impl App {
 
     fn refresh_recipes(&self) {
         let Some(ui) = self.ui() else { return };
-        let mut chips: Vec<Chip> = self.recipes.pinned().iter().map(|r| chip(format!("r:{}", r.id), r.name.clone(), "star")).collect();
-        chips.extend(self.recipes.recent(2).iter().map(|r| chip(format!("r:{}", r.id), r.name.clone(), "clock")));
+        let mut chips: Vec<Chip> = self.recipes.pinned().iter().map(|r| chip(format!("r:{}", r.id), summarize(&r.tool, &r.values), "star")).collect();
+        chips.extend(self.recipes.recent(2).iter().map(|r| chip(format!("r:{}", r.id), summarize(&r.tool, &r.values), "clock")));
         chips.truncate(5);
-        ui.set_recipes(model(chips));
+        ui.set_recipes(model(rtl_order(chips)));
     }
 
     fn refresh_composer(&self) {
@@ -376,15 +404,15 @@ impl App {
         let attached = match self.files.as_slice() {
             [] => String::new(),
             [one] => file_name(&one.path),
-            many => format!("{} files", many.len()),
+            many => tf!("{1} files", many.len()),
         };
         ui.set_attached(attached.into());
         let placeholder = if self.active.is_some() {
-            "Change anything: “end at 1:30”, “smaller”, “undo”"
+            tr("Change anything: “end at 1:30”, “smaller”, “undo”")
         } else if self.files.is_empty() {
-            "Drop a file, then say what you want"
+            tr("Drop a file, then say what you want")
         } else {
-            "What should I do? “cut 0:15 to 1:25 and make it 720p”"
+            tr("What should I do? “cut 0:15 to 1:25 and make it 720p”")
         };
         ui.set_placeholder(placeholder.into());
     }
@@ -394,7 +422,7 @@ impl App {
     pub fn add_files(&mut self, paths: Vec<PathBuf>) {
         let Some(ff) = self.ffmpeg.clone() else {
             self.waiting_files.extend(paths);
-            self.say("I need FFmpeg to open files. Download it first; it's one click and I'll open your files right after.", self.ffmpeg_chips());
+            self.say(&tr("I need FFmpeg to open files. Download it first; it's one click and I'll open your files right after."), self.ffmpeg_chips());
             return;
         };
         let mut added = Vec::new();
@@ -414,7 +442,7 @@ impl App {
                     });
                     added.push(info);
                 }
-                Err(e) => self.note(&format!("I can't read {}: {e}", file_name(&path))),
+                Err(e) => self.note(&tf!("I can't read {1}: {2}", file_name(&path), e)),
             }
         }
         if added.is_empty() {
@@ -445,9 +473,9 @@ impl App {
             .map(|(i, s)| chip(format!("s:{i}"), s.title.clone(), s.icon))
             .collect();
         let text = if self.files.len() == 1 {
-            format!("{} What should we do with it?", describe(&self.files[0]).1)
+            tf!("{1} What should we do with it?", describe(&self.files[0]).1)
         } else {
-            format!("{} files. Whatever you pick runs on each of them.", self.files.len())
+            tf!("{1} files. Whatever you pick runs on each of them.", self.files.len())
         };
         self.say(&text, chips);
     }
@@ -478,11 +506,11 @@ impl App {
     fn open_plan_with(&mut self, plan: Plan, announce: bool) {
         let logic = match self.registry.load_tool(&plan.tool) {
             Ok(l) => l,
-            Err(e) => return self.say(&format!("I couldn't open that tool: {e}"), vec![]),
+            Err(e) => return self.say(&tf!("I couldn't open that tool: {1}", e), vec![]),
         };
         let Some(ff) = self.ffmpeg.clone() else {
             self.pending = Some(plan);
-            return self.say("I need FFmpeg for that. Download it first; it's one click.", self.ffmpeg_chips());
+            return self.say(&tr("I need FFmpeg for that. Download it first; it's one click."), self.ffmpeg_chips());
         };
         let mut session = Session::new(logic, ff);
         if let Some(f) = self.files.first() {
@@ -495,10 +523,10 @@ impl App {
         let summary = summarize(&plan.tool, &settings_only(session.instance().state()));
         self.active = Some(Active { tool: plan.tool.clone(), session, live, stage: has_timeline, visual: false });
         if announce {
-            self.say(&format!("{summary} — change anything, then run it."), vec![]);
+            self.say(&tf!("{1} — change anything, then run it.", summary), vec![]);
         }
         if !rejected.is_empty() {
-            self.note(&format!("Skipped: {}", rejected.join("; ")));
+            self.note(&tf!("Skipped: {1}", rejected.join("; ")));
         }
         self.refresh_composer();
         self.refresh_widget();
@@ -535,11 +563,11 @@ impl App {
         let state = a.session.instance().state().clone();
         let built = rows::build(&manifest, "simple", &state, &issues, &a.live, duration, a.stage);
         a.visual = built.visual;
-        ui.set_w_title(manifest.name.clone().into());
+        ui.set_w_title(tr_label(&manifest.name).into());
         ui.set_w_summary(summarize(&a.tool, &settings_only(&state)).into());
         ui.set_range_text(built.range_text.into());
         ui.set_w_visual(built.visual);
-        ui.set_run_label(if n_files > 1 { format!("Run on {n_files} files").into() } else { "Run".into() });
+        ui.set_run_label(if n_files > 1 { tf!("Run on {1} files", n_files).into() } else { tr("Run").into() });
         if !self.busy {
             let shown: HashSet<&str> = manifest.params.iter().map(|p| p.id.as_str()).filter(|id| *id != "input").collect();
             let loose: Vec<&str> = issues
@@ -555,10 +583,10 @@ impl App {
         ui.set_widget_active(true);
         ui.set_stage_mode(stage);
         let users = (0..self.messages.row_count()).filter_map(|i| self.messages.row_data(i)).filter(|m| m.kind == "user").last();
-        let earlier = format!(
-            "{} earlier messages{}",
+        let earlier = tf!(
+            "{1} earlier messages{2}",
             self.messages.row_count(),
-            users.map(|m| format!(" · You: “{}”", m.text)).unwrap_or_default()
+            users.map(|m| tf!(" · You: “{1}”", m.text)).unwrap_or_default()
         );
         ui.set_earlier(earlier.into());
         self.refresh_hints();
@@ -637,7 +665,7 @@ impl App {
         }
         if let Some(a) = self.active.take() {
             let name = a.session.instance().manifest().name.clone();
-            self.note(&format!("Closed {name}"));
+            self.note(&tf!("Closed {1}", tr_label(&name)));
         }
         self.refresh_widget();
         self.refresh_composer();
@@ -666,28 +694,28 @@ impl App {
         let Some(ui) = self.ui() else { return };
         let t = text.trim();
         let tool_hints: Vec<&'static str> = self.active.as_ref().map(|a| tool_examples(&a.tool)).unwrap_or_default();
-        let (understood, title, hints): (String, &str, Vec<&'static str>) = if self.llm != LlmMode::Off {
+        let (understood, title, hints): (String, String, Vec<&'static str>) = if self.llm != LlmMode::Off {
             if t.is_empty() {
-                (String::new(), "Try:", tool_hints)
+                (String::new(), tr("Try:"), tool_hints)
             } else {
-                (format!("Enter to ask {}", self.ai_label()), "", Vec::new())
+                (tf!("Enter to ask {1}", self.ai_label()), String::new(), Vec::new())
             }
         } else if t.len() < 3 {
-            (String::new(), "Try:", tool_hints)
+            (String::new(), tr("Try:"), tool_hints)
         } else if t.split_whitespace().count() <= 5 && self.try_adjust(t).is_some() {
-            ("Enter to apply to the open tool".into(), "", Vec::new())
+            (tr("Enter to apply to the open tool"), String::new(), Vec::new())
         } else {
             match parse_intent(t, self.files.first()) {
-                Ok(plan) => (format!("{}   ·   Enter to open", plan.summary), "", Vec::new()),
+                Ok(plan) => (tf!("{1}   ·   Enter to open", plan.summary), String::new(), Vec::new()),
                 Err(_) => {
                     let hints = if tool_hints.is_empty() { suggest_phrasing(t) } else { tool_hints };
-                    (String::new(), "Not sure yet. Try:", hints)
+                    (String::new(), tr("Not sure yet. Try:"), hints)
                 }
             }
         };
         ui.set_understood(understood.into());
         ui.set_hints_title(title.into());
-        ui.set_hints(model(hints.iter().map(|h| chip(format!("h:{h}"), *h, "sparkle")).collect()));
+        ui.set_hints(model(rtl_order(hints.iter().map(|h| chip(format!("h:{h}"), *h, "sparkle")).collect())));
     }
 
     fn refresh_hints(&mut self) {
@@ -714,18 +742,20 @@ impl App {
             return;
         }
         self.user(&text);
-        let lower = text.to_lowercase();
-
         if self.active.is_some() {
-            match lower.as_str() {
-                "run" | "run it" | "go" | "start" | "execute" | "do it" => return self.run(),
-                "undo" | "redo" | "reset" => {
+            match command_word(&text) {
+                Some("run") => return self.run(),
+                Some(verb @ ("undo" | "redo" | "reset")) => {
                     let a = self.active.as_mut().expect("checked");
-                    let reply = match a.session.apply(&Command::new(&lower).from(Origin::Ai)) {
-                        Ok(changed) if changed.is_empty() => "Nothing changed.".to_string(),
+                    let reply = match a.session.apply(&Command::new(verb).from(Origin::Ai)) {
+                        Ok(changed) if changed.is_empty() => tr("Nothing changed."),
                         Ok(changed) => {
                             a.live = changed.iter().cloned().collect();
-                            format!("Done: {}.", lower)
+                            match verb {
+                                "undo" => tr("Done: undo."),
+                                "redo" => tr("Done: redo."),
+                                _ => tr("Done: reset."),
+                            }
                         }
                         Err(e) => e.to_string(),
                     };
@@ -734,7 +764,7 @@ impl App {
                     self.fade_live();
                     return;
                 }
-                "close" | "cancel" => return if self.busy { self.cancel() } else { self.close_widget() },
+                Some("close" | "cancel") => return if self.busy { self.cancel() } else { self.close_widget() },
                 _ => {}
             }
         }
@@ -759,7 +789,7 @@ impl App {
                 let tool_hints: Vec<&'static str> = self.active.as_ref().map(|a| tool_examples(&a.tool)).unwrap_or_default();
                 let phrases = if tool_hints.is_empty() { suggest_phrasing(text) } else { tool_hints };
                 let chips = phrases.iter().map(|p| chip(format!("h:{p}"), *p, "sparkle")).collect();
-                self.say("I didn't catch that. Try one of these phrases, or pick a tool from the + menu.", chips);
+                self.say(&tr("I didn't catch that. Try one of these phrases, or pick a tool from the + menu."), chips);
             }
         }
     }
@@ -767,7 +797,7 @@ impl App {
     /// Opens a plan, or merges it into the open tool when it fits there.
     fn apply_plan(&mut self, plan: Plan, announce: bool) {
         if self.files.is_empty() {
-            self.say(&format!("Got it: {}. Drop a file and I'll set it up.", plan.summary), vec![]);
+            self.say(&tf!("Got it: {1}. Drop a file and I'll set it up.", plan.summary), vec![]);
             self.pending = Some(plan);
             return;
         }
@@ -838,22 +868,22 @@ impl App {
         let Some(a) = self.active.as_mut() else { return };
         let (changed, rejected) = apply_each(&mut a.session, &plan.values);
         if !rejected.is_empty() {
-            let msg = format!("Skipped: {}", rejected.join("; "));
+            let msg = tf!("Skipped: {1}", rejected.join("; "));
             self.note(&msg);
         }
         let Some(a) = self.active.as_mut() else { return };
         let visible: Vec<String> = changed.into_iter().filter(|c| c != "output").collect();
         let labels: Vec<String> = visible
             .iter()
-            .filter_map(|id| a.session.instance().manifest().param(id).map(|p| p.label.clone()))
+            .filter_map(|id| a.session.instance().manifest().param(id).map(|p| tr_label(&p.label)))
             .collect();
         a.live = visible.into_iter().collect();
         if labels.is_empty() {
             if rejected.is_empty() {
-                self.say("That's already set.", vec![]);
+                self.say(&tr("That's already set."), vec![]);
             }
         } else if announce {
-            self.say(&format!("Updated {}.", labels.join(", ")), vec![]);
+            self.say(&tf!("Updated {1}.", labels.join(", ")), vec![]);
         }
         self.refresh_widget();
         self.schedule_preview();
@@ -873,7 +903,7 @@ impl App {
                 .iter()
                 .map(|r| chip(format!("ff:{}", r.version), format!("{} · {}", r.label(), human_size(r.size)), "upload"))
                 .collect();
-            self.say("Which version? The newest stable one suits almost everyone.", chips);
+            self.say(&tr("Which version? The newest stable one suits almost everyone."), chips);
         } else if let Some(version) = id.strip_prefix("ff:") {
             let version = version.to_string();
             self.install_ffmpeg(&version);
@@ -884,9 +914,9 @@ impl App {
             }
         } else if let Some(rid) = id.strip_prefix("r:").and_then(|i| i.parse::<u64>().ok()) {
             if let Some(r) = self.recipes.get(rid).cloned() {
-                self.user(&r.name);
+                self.user(&summarize(&r.tool, &r.values));
                 if self.files.is_empty() {
-                    self.say(&format!("Drop a file and I'll run “{}” on it.", r.name), vec![]);
+                    self.say(&tf!("Drop a file and I'll run “{1}” on it.", summarize(&r.tool, &r.values)), vec![]);
                     self.pending = Some(r.plan());
                 } else {
                     self.open_plan(r.plan());
@@ -900,9 +930,9 @@ impl App {
             if let Some(l) = &self.last {
                 let rid = l.recipe;
                 self.recipes.pin(rid, None);
-                let name = self.recipes.get(rid).map(|r| r.name.clone()).unwrap_or_default();
+                let name = self.recipes.get(rid).map(|r| summarize(&r.tool, &r.values)).unwrap_or_default();
                 self.refresh_recipes();
-                self.note(&format!("Saved “{name}” as a button. It's on the start screen from now on."));
+                self.note(&tf!("Saved “{1}” as a button. It's on the start screen from now on.", name));
             }
         } else if id == "again" {
             if let Some(plan) = self.last.as_ref().map(|l| l.plan.clone()) {
@@ -931,27 +961,27 @@ impl App {
                 self.releases = releases;
                 let best = self.releases.iter().find(|r| r.stable).cloned();
                 let text = match best {
-                    Some(r) => format!(
-                        "One thing first: FFmpeg isn't installed. I can get {} for you ({}, from {}). It's a one-time step.",
+                    Some(r) => tf!(
+                        "One thing first: FFmpeg isn't installed. I can get {1} for you ({2}, from {3}). It's a one-time step.",
                         r.label(),
                         human_size(r.size),
                         install::SOURCE
                     ),
-                    None => "FFmpeg isn't installed. Pick a version to download.".into(),
+                    None => tr("FFmpeg isn't installed. Pick a version to download."),
                 };
                 self.say(&text, self.ffmpeg_chips());
             }
-            Err(e) => self.say(&format!("FFmpeg isn't installed, and I couldn't download it automatically: {e}"), vec![]),
+            Err(e) => self.say(&tf!("FFmpeg isn't installed, and I couldn't download it automatically: {1}", e), vec![]),
         }
     }
 
     fn ffmpeg_chips(&self) -> Vec<Chip> {
         let mut chips: Vec<Chip> = Vec::new();
         if let Some(r) = self.releases.iter().find(|r| r.stable) {
-            chips.push(chip(format!("ff:{}", r.version), format!("Download {}", r.label()), "upload"));
+            chips.push(chip(format!("ff:{}", r.version), tf!("Download {1}", r.label()), "upload"));
         }
         if self.releases.len() > 1 {
-            chips.push(chip("ff:list", "Other versions", "clock"));
+            chips.push(chip("ff:list", tr("Other versions"), "clock"));
         }
         chips
     }
@@ -961,7 +991,7 @@ impl App {
             return;
         }
         let Some(release) = self.releases.iter().find(|r| r.version == version).cloned() else { return };
-        self.push(Msg { kind: "app".into(), text: format!("Downloading {}…", release.label()).into(), ..Default::default() });
+        self.push(Msg { kind: "app".into(), text: tf!("Downloading {1}…", release.label()).into(), ..Default::default() });
         self.installing = Some(self.messages.row_count() - 1);
         let weak = self.ui.clone();
         std::thread::spawn(move || {
@@ -972,7 +1002,7 @@ impl App {
                 let pct = if total > 0 { done * 100 / total } else { 0 };
                 if pct != last_pct {
                     last_pct = pct;
-                    let text = format!("Downloading {label}… {pct}%  ({} of {})", human_size(done), human_size(total));
+                    let text = tf!("Downloading {1}… {2}%  ({3} of {4})", label, pct, human_size(done), human_size(total));
                     let _ = progress_ui.upgrade_in_event_loop(move |_| with_app(|app| app.install_progress(&text)));
                 }
             });
@@ -993,7 +1023,7 @@ impl App {
     fn ffmpeg_installed(&mut self, label: &str, result: Result<Ffmpeg, FfmpegError>) {
         match result {
             Ok(ff) => {
-                self.install_progress(&format!("{label} is ready. You won't need to do this again."));
+                self.install_progress(&tf!("{1} is ready. You won't need to do this again.", label));
                 self.installing = None;
                 self.registry = Registry::new(Some(ff.clone()));
                 self.ffmpeg = Some(ff);
@@ -1003,9 +1033,9 @@ impl App {
                 }
             }
             Err(e) => {
-                self.install_progress(&format!("The download didn't finish: {e}"));
+                self.install_progress(&tf!("The download didn't finish: {1}", e));
                 self.installing = None;
-                self.say("Want to try again?", self.ffmpeg_chips());
+                self.say(&tr("Want to try again?"), self.ffmpeg_chips());
             }
         }
     }
@@ -1014,7 +1044,7 @@ impl App {
 
     fn ai_label(&self) -> String {
         match &self.llm {
-            LlmMode::Builtin { model } => format!("{} · on this computer", runtime::model(model).label),
+            LlmMode::Builtin { model } => tf!("{1} · on this computer", runtime::model(model).label),
             other => other.label(),
         }
     }
@@ -1031,8 +1061,8 @@ impl App {
             .iter()
             .map(|m| {
                 // First sentence ("H.264" must not end it).
-                let sub = m.description.split(". ").next().unwrap_or_default().trim().trim_end_matches('.').to_string();
-                Tool { id: m.id.clone().into(), label: m.name.clone().into(), sub: sub.into(), icon: tool_icon(&m.id).into() }
+                let sub = tr(&m.description).split(". ").next().unwrap_or_default().trim().trim_end_matches('.').to_string();
+                Tool { id: m.id.clone().into(), label: tr_label(&m.name).into(), sub: sub.into(), icon: tool_icon(&m.id).into() }
             })
             .collect();
         let half = tools.len().div_ceil(2);
@@ -1046,7 +1076,7 @@ impl App {
         if self.files.is_empty() {
             let name = self.registry.native_manifests().into_iter().find(|m| m.id == id).map(|m| m.name).unwrap_or_default();
             self.pending = Some(plan);
-            self.say(&format!("Choose a file for {name}, or drop one on the window."), vec![]);
+            self.say(&tf!("Choose a file for {1}, or drop one on the window.", tr_label(&name)), vec![]);
             self.browse_files();
         } else {
             self.open_plan(plan);
@@ -1060,7 +1090,7 @@ impl App {
         let mode = self.llm.clone();
         let running = self.server.as_ref().map(|s| (s.model_id.clone(), s.base_url.clone()));
         let label = self.ai_label();
-        self.push(Msg { kind: "app".into(), text: format!("Thinking… ({label})").into(), ..Default::default() });
+        self.push(Msg { kind: "app".into(), text: tf!("Thinking… ({1})", label).into(), ..Default::default() });
         let index = self.messages.row_count() - 1;
         std::thread::spawn(move || {
             let mut started = None;
@@ -1096,20 +1126,20 @@ impl App {
         };
         match result {
             Ok(answer) => {
-                let message = if answer.message.is_empty() { "Here you go.".to_string() } else { answer.message.clone() };
+                let message = if answer.message.is_empty() { tr("Here you go.") } else { answer.message.clone() };
                 set_text(self, &message);
                 match answer.decision {
                     Decision::Open(plan) => self.apply_plan(plan, false),
                     Decision::Update(values) => match self.active.as_ref().map(|a| a.tool.clone()) {
                         Some(tool) => self.update_active_with(Plan { tool, values, summary: String::new() }, false),
-                        None => self.note("There's no open tool to change."),
+                        None => self.note(&tr("There's no open tool to change.")),
                     },
                     Decision::Run => self.run(),
                     Decision::Chat => {}
                 }
             }
             Err(e) => {
-                set_text(self, &format!("The AI didn't answer ({e}). I used the built-in patterns instead."));
+                set_text(self, &tf!("The AI didn't answer ({1}). I used the built-in patterns instead.", e));
                 self.rules_request(&text);
             }
         }
@@ -1139,10 +1169,12 @@ impl App {
                 3
             }
         };
-        let items: Vec<SegmentedItem> = ["Off", "Built-in", "Local", "Online"]
-            .iter()
-            .map(|t| SegmentedItem { icon: Image::default(), text: (*t).into() })
-            .collect();
+        let items: Vec<SegmentedItem> = rtl_order(
+            [tr("Off"), tr("Built-in"), tr("Local"), tr("Online")]
+                .iter()
+                .map(|t| SegmentedItem { icon: Image::default(), text: t.as_str().into() })
+                .collect(),
+        );
         ui.set_s_mode_items(model(items));
         ui.set_s_mode(mode);
         ui.set_s_builtin(runtime::MODELS.iter().position(|m| m.id == builtin).unwrap_or(0) as i32);
@@ -1152,7 +1184,7 @@ impl App {
         ui.set_s_online_model(online_model.into());
         ui.set_s_online_key(SharedString::default());
         ui.set_s_key_hint(
-            if secrets::get_key().is_some() { "A key is saved. Leave this empty to keep it." } else { "Kept in your system's credential store" }.into(),
+            if secrets::get_key().is_some() { tr("A key is saved. Leave this empty to keep it.") } else { tr("Kept in your system's credential store") }.into(),
         );
         ui.set_s_status(SharedString::default());
         ui.set_s_busy(false);
@@ -1167,7 +1199,7 @@ impl App {
             .map(|m| {
                 let mb = m.size_mb + if server_missing { runtime::SERVER_MB } else { 0 };
                 let size = if mb >= 1000 { format!("{:.1} GB", mb as f64 / 1000.0) } else { format!("{mb} MB") };
-                ModelRow { label: m.label.into(), note: m.note.into(), status: format!("Download {size}").into(), ready: runtime::is_ready(m.id) }
+                ModelRow { label: m.label.into(), note: tr(m.note).into(), status: tf!("Download {1}", size).into(), ready: runtime::is_ready(m.id) }
             })
             .collect();
         ui.set_s_models(model(rows));
@@ -1185,11 +1217,11 @@ impl App {
 
     fn check_mode(ui: &AppWindow, mode: &LlmMode) -> Result<(), String> {
         match mode {
-            LlmMode::Builtin { model } if !runtime::is_ready(model) => Err(format!("Download {} first.", runtime::model(model).label)),
+            LlmMode::Builtin { model } if !runtime::is_ready(model) => Err(tf!("Download {1} first.", runtime::model(model).label)),
             LlmMode::Local { base_url, model } | LlmMode::Online { base_url, model } if base_url.is_empty() || model.is_empty() => {
-                Err("Fill in the address and the model.".into())
+                Err(tr("Fill in the address and the model."))
             }
-            LlmMode::Online { .. } if ui.get_s_online_key().trim().is_empty() && secrets::get_key().is_none() => Err("Add your API key.".into()),
+            LlmMode::Online { .. } if ui.get_s_online_key().trim().is_empty() && secrets::get_key().is_none() => Err(tr("Add your API key.")),
             _ => Ok(()),
         }
     }
@@ -1203,7 +1235,7 @@ impl App {
         let key = ui.get_s_online_key().to_string();
         if matches!(mode, LlmMode::Online { .. }) && !key.trim().is_empty() {
             if let Err(e) = secrets::set_key(Some(&key)) {
-                return ui.set_s_status(format!("The key couldn't be saved: {e}").into());
+                return ui.set_s_status(tf!("The key couldn't be saved: {1}", e).into());
             }
         }
         if self.server.as_ref().is_some_and(|s| mode != (LlmMode::Builtin { model: s.model_id.clone() })) {
@@ -1224,8 +1256,8 @@ impl App {
         self.refresh_ai(&ui);
         ui.set_settings_open(false);
         let note = match self.llm {
-            LlmMode::Off => "Requests are understood with built-in patterns now.".to_string(),
-            _ => format!("Requests now go to {}.", self.ai_label()),
+            LlmMode::Off => tr("Requests are understood with built-in patterns now."),
+            _ => tf!("Requests now go to {1}.", self.ai_label()),
         };
         self.note(&note);
         self.refresh_hints();
@@ -1239,7 +1271,7 @@ impl App {
         }
         let typed_key = ui.get_s_online_key().trim().to_string();
         ui.set_s_busy(true);
-        ui.set_s_status("Testing…".into());
+        ui.set_s_status(tr("Testing…").into());
         std::thread::spawn(move || {
             let mut server = None;
             let endpoint = match &mode {
@@ -1257,8 +1289,8 @@ impl App {
                 LlmMode::Off => Err("nothing to test".into()),
             };
             let status = match endpoint.and_then(|e| llm::test(&e)) {
-                Ok(reply) => format!("It works. The model answered: “{reply}”"),
-                Err(e) => format!("It didn't work: {e}"),
+                Ok(reply) => tf!("It works. The model answered: “{1}”", reply),
+                Err(e) => tf!("It didn't work: {1}", e),
             };
             let _ = slint::invoke_from_event_loop(move || {
                 with_app(|a| {
@@ -1278,7 +1310,7 @@ impl App {
         let Some(ui) = self.ui() else { return };
         let Some(m) = runtime::MODELS.get(index) else { return };
         ui.set_s_busy(true);
-        ui.set_s_status(format!("Getting ready to download {}…", m.label).into());
+        ui.set_s_status(tf!("Getting ready to download {1}…", m.label).into());
         let id = m.id;
         let weak = self.ui.clone();
         std::thread::spawn(move || {
@@ -1288,15 +1320,15 @@ impl App {
                 let pct = if total > 0 { done * 100 / total } else { 0 };
                 if pct != last {
                     last = pct;
-                    let text = format!("Downloading {what}… {pct}%  ({} of {})", human_size(done), human_size(total));
+                    let text = tf!("Downloading {1}… {2}%  ({3} of {4})", what, pct, human_size(done), human_size(total));
                     let _ = progress_ui.upgrade_in_event_loop(move |ui| ui.set_s_status(text.into()));
                 }
             });
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 ui.set_s_busy(false);
                 ui.set_s_status(match result {
-                    Ok(()) => "Ready. Press Save to use it.".into(),
-                    Err(e) => format!("The download didn't finish: {e}. Press Download again to continue.").into(),
+                    Ok(()) => tr("Ready. Press Save to use it.").into(),
+                    Err(e) => tf!("The download didn't finish: {1}. Press Download again to continue.", e).into(),
                 });
                 App::refresh_model_rows(&ui);
             });
@@ -1318,7 +1350,7 @@ impl App {
         #[cfg(feature = "voice")]
         self.mic_voice();
         #[cfg(not(feature = "voice"))]
-        self.note("This build has no voice dictation. Type what you want instead.");
+        self.note(&tr("This build has no voice dictation. Type what you want instead."));
     }
 
     #[cfg(feature = "voice")]
@@ -1327,7 +1359,7 @@ impl App {
         if let Some(mut r) = self.recorder.take() {
             r.stop();
             if let Some(ui) = self.ui() {
-                ui.set_understood("Finishing…".into());
+                ui.set_understood(tr("Finishing…").into());
             }
             return;
         }
@@ -1335,26 +1367,27 @@ impl App {
             return;
         }
         if !voice::models_ready() {
-            let text = format!(
-                "Dictation runs entirely on your computer. It needs a one-time {} MB speech model from {}.",
-                voice::DOWNLOAD_MB,
+            let text = tf!(
+                "Dictation runs entirely on your computer. It needs a one-time {1} MB speech model from {2}.",
+                voice::download_mb(),
                 voice::MODEL_SOURCE
             );
-            return self.say(&text, vec![chip("vm:dl", "Download voice model", "upload")]);
+            return self.say(&text, vec![chip("vm:dl", tr("Download voice model"), "upload")]);
         }
-        if self.voice_models.is_none() {
+        if self.voice_models.as_ref().is_none_or(|(l, _)| *l != i18n::lang()) {
             match voice::load_models() {
-                Ok(m) => self.voice_models = Some(m),
-                Err(e) => return self.say(&format!("The voice model couldn't be loaded: {e}"), vec![]),
+                Ok(m) => self.voice_models = Some((i18n::lang(), m)),
+                Err(e) => return self.say(&tf!("The voice model couldn't be loaded: {1}", e), vec![]),
             }
         }
         let Some(ui) = self.ui() else { return };
-        let models = self.voice_models.clone().expect("loaded above");
+        let models = self.voice_models.as_ref().map(|(_, m)| m.clone()).expect("loaded above");
+        let lang = i18n::lang();
         let prefix = ui.get_composer_text().to_string();
         ui.set_recording(true);
-        ui.set_understood("Listening… press the mic again when you're done".into());
+        ui.set_understood(tr("Listening… press the mic again when you're done").into());
         let weak = self.ui.clone();
-        self.recorder = Some(voice::start(models, move |text, done| {
+        self.recorder = Some(voice::start(models, lang, move |text, done| {
             let prefix = prefix.clone();
             let _ = weak.upgrade_in_event_loop(move |ui| match text {
                 Ok(t) => {
@@ -1385,7 +1418,7 @@ impl App {
         if self.voice_download.is_some() {
             return;
         }
-        self.push(Msg { kind: "app".into(), text: "Downloading the voice model…".into(), ..Default::default() });
+        self.push(Msg { kind: "app".into(), text: tr("Downloading the voice model…").into(), ..Default::default() });
         self.voice_download = Some(self.messages.row_count() - 1);
         let weak = self.ui.clone();
         std::thread::spawn(move || {
@@ -1396,9 +1429,9 @@ impl App {
                 if mb != last {
                     last = mb;
                     let text = if total > 0 {
-                        format!("Downloading the voice model… {}%", done * 100 / total)
+                        tf!("Downloading the voice model… {1}%", done * 100 / total)
                     } else {
-                        format!("Downloading the voice model… {mb} MB")
+                        tf!("Downloading the voice model… {1} MB", mb)
                     };
                     let _ = progress_ui.upgrade_in_event_loop(move |_| with_app(|a| a.update_message_voice(&text)));
                 }
@@ -1406,8 +1439,8 @@ impl App {
             let _ = weak.upgrade_in_event_loop(move |_| {
                 with_app(|a| {
                     let text = match &result {
-                        Ok(()) => "The voice model is ready. Press the mic and speak.".to_string(),
-                        Err(e) => format!("The voice model didn't download: {e}"),
+                        Ok(()) => tr("The voice model is ready. Press the mic and speak."),
+                        Err(e) => tf!("The voice model didn't download: {1}", e),
                     };
                     a.update_message_voice(&text);
                     a.voice_download = None;
@@ -1431,12 +1464,66 @@ impl App {
         if let Some(ui) = self.ui() {
             theme::apply(&ui, i);
         }
-        if let Some(p) = prefs_path() {
-            if let Some(d) = p.parent() {
-                let _ = std::fs::create_dir_all(d);
+        save_pref("accent", json!(i));
+    }
+
+    // ------------------------------------------------------------ language
+
+    /// Direction, translations and the language picker of the window.
+    fn apply_language_ui(&self, ui: &AppWindow) {
+        ui.global::<L10n>().set_rtl(i18n::is_rtl());
+        let _ = slint::select_bundled_translation(i18n::lang().code());
+        let items: Vec<SegmentedItem> = [Lang::En, Lang::Fa]
+            .iter()
+            .map(|l| SegmentedItem { icon: Image::default(), text: l.native_name().into() })
+            .collect();
+        ui.set_lang_items(model(items));
+        ui.set_lang_index(if self.lang == Lang::Fa { 1 } else { 0 });
+    }
+
+    /// Chip rows are laid out left to right, so a direction change reverses them.
+    fn mirror_chips(&self) {
+        let reversed = |c: ModelRc<Chip>| {
+            let mut v: Vec<Chip> = c.iter().collect();
+            v.reverse();
+            model(v)
+        };
+        for i in 0..self.messages.row_count() {
+            if let Some(mut m) = self.messages.row_data(i) {
+                if m.chips.row_count() + m.chips2.row_count() == 0 {
+                    continue;
+                }
+                m.chips = reversed(m.chips.clone());
+                m.chips2 = reversed(m.chips2.clone());
+                self.messages.set_row_data(i, m);
             }
-            let _ = std::fs::write(p, json!({ "accent": i }).to_string());
         }
+    }
+
+    /// Switches the interface language. Earlier messages keep the language they were written in.
+    pub fn pick_language(&mut self, i: usize) {
+        let lang = if i == 1 { Lang::Fa } else { Lang::En };
+        if lang == self.lang {
+            return;
+        }
+        let direction_changed = i18n::is_rtl() != lang.is_rtl();
+        self.lang = lang;
+        i18n::set_lang(lang);
+        save_pref("lang", json!(lang.code()));
+        let Some(ui) = self.ui() else { return };
+        self.apply_language_ui(&ui);
+        self.refresh_ai(&ui);
+        self.set_tools(&ui);
+        self.refresh_recipes();
+        self.refresh_composer();
+        if direction_changed {
+            self.mirror_chips();
+        }
+        // Rebuild the open tool's controls so every label and option is in the new language.
+        self.left.sync(Vec::new());
+        self.right.sync(Vec::new());
+        self.refresh_widget();
+        self.refresh_hints();
     }
 
     // ------------------------------------------------------------ running
@@ -1447,7 +1534,7 @@ impl App {
         }
         let Some(ui) = self.ui() else { return };
         let Some(a) = self.active.as_mut() else {
-            return self.say("Open a tool first: pick a suggestion or say what you want.", vec![]);
+            return self.say(&tr("Open a tool first: pick a suggestion or say what you want."), vec![]);
         };
         let settings = settings_only(a.session.instance().state());
         let tool = a.tool.clone();
@@ -1469,7 +1556,7 @@ impl App {
             cmd.args.insert("input".into(), json!(f.path));
             match s.apply(&cmd).map_err(|e| e.to_string()).and_then(|_| s.prepare().map_err(|e| e.to_string())) {
                 Ok(j) => jobs.push(j),
-                Err(e) => skipped.push(format!("Skipping {}: {e}", file_name(&f.path))),
+                Err(e) => skipped.push(tf!("Skipping {1}: {2}", file_name(&f.path), e)),
             }
         }
         let state = a.session.instance().state().clone();
@@ -1506,7 +1593,7 @@ impl App {
                         outputs.push((job.plan.output.clone(), r["size_bytes"].as_u64().unwrap_or(0)));
                     }
                     Err(FfmpegError::Cancelled) => {
-                        error = Some("Cancelled.".into());
+                        error = Some(tr("Cancelled."));
                         break;
                     }
                     Err(e) => {
@@ -1536,10 +1623,10 @@ impl App {
         }
         let out_bytes: u64 = outputs.iter().map(|o| o.1).sum();
         let first = outputs[0].0.clone();
-        let title = if outputs.len() == 1 { file_name(&first) } else { format!("{} files done", outputs.len()) };
-        let mut sub = format!("{} → {} · {:.1}s", human_size(input_bytes), human_size(out_bytes), elapsed);
+        let title = if outputs.len() == 1 { file_name(&first) } else { tf!("{1} files done", outputs.len()) };
+        let mut sub = tf!("{1} → {2} · {3}s", human_size(input_bytes), human_size(out_bytes), format!("{elapsed:.1}"));
         if input_bytes > 0 && out_bytes < input_bytes {
-            sub.push_str(&format!(" · {:.0}% smaller", 100.0 * (1.0 - out_bytes as f64 / input_bytes as f64)));
+            sub.push_str(&tf!(" · {1}% smaller", format!("{:.0}", 100.0 * (1.0 - out_bytes as f64 / input_bytes as f64))));
         }
         self.last = Some(Last { recipe, output: first, plan });
         self.active = None;
@@ -1547,16 +1634,16 @@ impl App {
         self.refresh_composer();
         ui.set_status(SharedString::default());
         let pinned = self.recipes.get(recipe).is_some_and(|r| r.pinned);
-        let mut chips = vec![chip("reveal", "Show in folder", "folder")];
+        let mut chips = vec![chip("reveal", tr("Show in folder"), "folder")];
         if !pinned {
-            chips.push(chip("save", "Save as a button", "star"));
+            chips.push(chip("save", tr("Save as a button"), "star"));
         }
-        chips.push(chip("again", "Change and run again", "refresh"));
+        chips.push(chip("again", tr("Change and run again"), "refresh"));
         self.push(Msg {
             kind: "result".into(),
-            text: format!("Done · {title}").into(),
+            text: tf!("Done · {1}", title).into(),
             sub: sub.into(),
-            chips: model(chips),
+            chips: model(rtl_order(chips)),
             ..Default::default()
         });
     }
