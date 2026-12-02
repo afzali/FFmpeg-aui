@@ -351,6 +351,12 @@ fn time_at(words: &[&str], i: usize) -> Option<f64> {
 fn parse_range(words: &[&str], duration: Option<f64>) -> Option<(f64, Option<f64>)> {
     let times: Vec<(usize, f64)> = (0..words.len()).filter_map(|i| time_at(words, i).map(|t| (i, t))).collect();
     let prev = |i: usize| i.checked_sub(1).map(|p| words[p]).unwrap_or("");
+    // "1 min from start", "the first minute", "30s from the beginning": a range from 0.
+    let joined = words.join(" ");
+    let from_start = ["from start", "from the start", "from the beginning", "from beginning"].iter().any(|p| joined.contains(p));
+    if let (true, [(_, t)]) = (from_start, times.as_slice()) {
+        return Some((0.0, Some(*t)));
+    }
     if let Some(&(i, t)) = times.first() {
         match prev(i) {
             "first" => return Some((0.0, Some(t))),
@@ -575,6 +581,15 @@ mod tests {
         assert_eq!(widgets(&parse_intent("cut from 0:05 to 0:20", None).unwrap()), vec![VideoCutter::ID]);
         assert_eq!(widgets(&parse_intent("screenshot at 0:05 as jpg", None).unwrap()), vec![FrameGrabber::ID]);
         assert_eq!(suggest_phrasing("I want to trim this")[0], "start at 0:10");
+    }
+
+    #[test]
+    fn range_from_start() {
+        // The user's sentence: audio of the first minute only.
+        let p = parse_intent("extract audio from this file only 1 min from start", None).unwrap();
+        assert_eq!(widgets(&p), vec![VideoCutter::ID, AudioExtractor::ID]);
+        assert_eq!(p.values["cut.start"], json!(0.0));
+        assert_eq!(p.values["cut.end"], json!(60.0));
     }
 
     #[test]

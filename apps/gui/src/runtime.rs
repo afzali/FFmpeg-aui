@@ -218,7 +218,8 @@ mod tests {
         println!("server ready: {:.1}s at {}", t.elapsed().as_secs_f32(), server.base_url);
         let widgets = aui_widgets::Registry::new(None).native_manifests();
         let endpoint = Endpoint { base_url: server.base_url.clone(), api_key: None, model: id.clone() };
-        let requests = [
+        let custom = std::env::var("AUI_TEST_REQUEST").ok();
+        let defaults = [
             "cut from 0:15 to 1:25 and compress it to 720p",
             "extract the audio as mp3",
             "rotate it to the left",
@@ -226,6 +227,10 @@ mod tests {
             "I only need the bit between ten and twenty seconds",
             "turn the first three seconds into an animated loop",
         ];
+        let requests: Vec<&str> = match &custom {
+            Some(r) => vec![r.as_str()],
+            None => defaults.to_vec(),
+        };
         let mut ok = 0;
         for r in requests {
             let t = Instant::now();

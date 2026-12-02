@@ -345,11 +345,10 @@ pub fn parse_gemma_calls(text: &str) -> Vec<Value> {
             };
             args.insert(key, value);
         }
-        let done = name == "run_open_tool";
         calls.push(json!({ "function": { "name": name, "arguments": Value::Object(args) } }));
-        if done {
-            break;
-        }
+        // Untrained Gemma models list one call after another (rotate, compress, mute…)
+        // after the one that was asked for; only the first is meaningful.
+        break;
     }
     calls
 }
@@ -560,9 +559,8 @@ mod tests {
         let text = "<start_function_call>call:media_audio_extractor{format:<escape>mp3<escape>}<end_function_call>\
                     call:media_video_compressor{crf:16}<end_function_call>call:media_audio_extractor{format:<escape>wav<escape>}";
         let calls = parse_gemma_calls(text);
-        assert_eq!(calls.len(), 2);
+        assert_eq!(calls.len(), 1, "rambling calls after the first are dropped");
         assert_eq!(calls[0]["function"]["arguments"]["format"], "mp3");
-        assert_eq!(calls[1]["function"]["arguments"]["crf"], 16);
     }
 
     #[test]

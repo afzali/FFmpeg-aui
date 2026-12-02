@@ -448,7 +448,7 @@ component WidgetPanel {
                     spacing: 12px;
                     PreviewBox {
                         vertical-stretch: 1;
-                        min-height: 200px;
+                        min-height: 120px;
                         source: root.preview;
                         has-image: root.has-preview;
                         refresh => { root.refresh-preview(); }
@@ -469,18 +469,28 @@ component WidgetPanel {
                     horizontal-stretch: 1;
                     min-width: 300px;
                     spacing: 14px;
-                    for r in root.right: HorizontalLayout {
-                        spacing: 12px;
-                        vertical-stretch: 0;
-                        for item in r.items: CtlView {
-                            c: item;
-                            range-text: root.range-text;
-                            changed(a, b) => { root.changed(a, b); }
-                            changed-num(a, b) => { root.changed-num(a, b); }
-                            browse(a) => { root.browse(a); }
+                    // settings scroll when the window is too short; Run stays visible below
+                    settings-sv := ScrollView {
+                        vertical-stretch: 1;
+                        viewport-width: self.visible-width;
+                        viewport-height: max(self.visible-height, settings-col.preferred-height);
+                        settings-col := VerticalLayout {
+                            width: settings-sv.visible-width - 12px;
+                            spacing: 14px;
+                            alignment: start;
+                            for r in root.right: HorizontalLayout {
+                                spacing: 12px;
+                                vertical-stretch: 0;
+                                for item in r.items: CtlView {
+                                    c: item;
+                                    range-text: root.range-text;
+                                    changed(a, b) => { root.changed(a, b); }
+                                    changed-num(a, b) => { root.changed-num(a, b); }
+                                    browse(a) => { root.browse(a); }
+                                }
+                            }
                         }
                     }
-                    Rectangle { vertical-stretch: 1; }
                     run-bar := VerticalLayout {
                         spacing: 8px;
                         if root.busy: LinearProgressIndicator { progress: root.progress; }
@@ -1302,7 +1312,7 @@ export component AppWindow inherits MaterialWindow {
         TouchArea { }
         Rectangle {
             width: min(600px, parent.width - 48px);
-            height: min(card.preferred-height, parent.height - 48px);
+            height: min(card.preferred-height + footer.preferred-height, parent.height - 48px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             border-radius: 24px;
@@ -1310,7 +1320,14 @@ export component AppWindow inherits MaterialWindow {
             border-width: 1px;
             border-color: MaterialPalette.outline-variant;
             clip: true;
+            // content scrolls when the window is short; the buttons stay visible below it
+            VerticalLayout {
+            panel-sv := ScrollView {
+            vertical-stretch: 1;
+            viewport-width: self.visible-width;
+            viewport-height: card.preferred-height;
             card := VerticalLayout {
+                width: panel-sv.visible-width;
                 padding: 24px;
                 spacing: 16px;
                 Text { text: "How should requests be understood?"; color: MaterialPalette.on-surface; font-size: 20px; font-weight: 700; }
@@ -1388,13 +1405,19 @@ export component AppWindow inherits MaterialWindow {
                     }
                 }
                 if root.s-status != "": Text { text: root.s-status; color: MaterialPalette.on-surface-variant; font-size: 12px; wrap: word-wrap; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: end;
-                    if root.s-mode != 0: OutlineButton { text: "Test"; enabled: !root.s-busy; clicked => { root.settings-test(); } }
-                    TextButton { text: "Cancel"; clicked => { root.settings-open = false; } }
-                    FilledButton { text: "Save"; clicked => { root.settings-save(); } }
-                }
+            }
+            }
+            footer := HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-top: 12px;
+                padding-bottom: 18px;
+                spacing: 8px;
+                alignment: end;
+                if root.s-mode != 0: OutlineButton { text: "Test"; enabled: !root.s-busy; clicked => { root.settings-test(); } }
+                TextButton { text: "Cancel"; clicked => { root.settings-open = false; } }
+                FilledButton { text: "Save"; clicked => { root.settings-save(); } }
+            }
             }
         }
     }

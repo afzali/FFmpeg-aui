@@ -182,10 +182,24 @@ pub fn build(manifest: &Manifest, view: &str, state: &State, issues: &[Issue], l
     if cleaned.last().is_some_and(|r| r.len() == 1 && r[0].kind == "section") {
         cleaned.pop();
     }
-    let (left, right) = if stage {
+    let (left, right): (Vec<Vec<Ctl>>, Vec<Vec<Ctl>>) = if stage {
         cleaned.into_iter().partition(|r| r.iter().any(|c| c.kind == "timeline"))
     } else {
         (cleaned, Vec::new())
     };
+    // Segmented controls are wide: side by side they overflow narrow columns, so stack them.
+    let stack = |rows: Vec<Vec<Ctl>>, narrow: bool| -> Vec<Vec<Ctl>> {
+        rows.into_iter()
+            .flat_map(|r| {
+                let wide = r.iter().filter(|c| c.kind == "segmented" || c.kind == "dropdown").count();
+                if r.len() > 1 && (narrow && wide > 0 || wide > 1) {
+                    r.into_iter().map(|c| vec![c]).collect::<Vec<_>>()
+                } else {
+                    vec![r]
+                }
+            })
+            .collect()
+    };
+    let (left, right) = (stack(left, false), stack(right, true));
     Built { left, right, range_text: ctx.range_text, visual }
 }

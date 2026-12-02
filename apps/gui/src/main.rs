@@ -117,6 +117,17 @@ fn main() -> Result<()> {
         });
     }
 
+    // Debug aids: --size 900x560 (window size), --open <tool id> (after the files load).
+    let value_of = |flag: &str| raw.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone());
+    if let Some((w, h)) = value_of("--size").and_then(|s| s.split_once('x').map(|(w, h)| (w.parse::<f32>(), h.parse::<f32>()))) {
+        if let (Ok(w), Ok(h)) = (w, h) {
+            ui.window().set_size(slint::LogicalSize::new(w, h));
+        }
+    }
+    if let Some(tool) = value_of("--open") {
+        slint::Timer::single_shot(std::time::Duration::from_millis(1500), move || with_app(|a| a.pick_tool(&tool)));
+    }
+
     // Files passed on the command line.
     let args: Vec<PathBuf> = raw.iter().map(PathBuf::from).filter(|p| p.is_file()).collect();
     if !args.is_empty() {
