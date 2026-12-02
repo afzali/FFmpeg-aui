@@ -769,10 +769,7 @@ impl App {
             }
         }
 
-        // The patterns come first: they are instant and exact. The AI only gets what they can't map.
-        let understood = (text.split_whitespace().count() <= 5 && self.try_adjust(&text).is_some())
-            || parse_intent(&text, self.files.first()).is_ok();
-        if self.llm != LlmMode::Off && !understood {
+        if self.llm != LlmMode::Off {
             return self.ask_llm(text);
         }
         self.rules_request(&text);
